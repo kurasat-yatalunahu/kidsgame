@@ -1,0 +1,7 @@
+Animal sounds used in Hikayat v2 (all from Wikimedia Commons, trimmed and volume-normalized):
+
+- cat: File:Meow of a Siamese cat - freemaster2.wav | CC0 | author: freemaster2 | https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav
+- cow: File:Cow in Antefasy.wav | CC0 | author: Gasybeaugosse2020 | https://commons.wikimedia.org/wiki/File:Cow_in_Antefasy.wav
+- frog: File:Grasfrosch Paarungsrufe.OGG | Public domain | author: Rabe19 (Diskussion) | https://commons.wikimedia.org/wiki/File:Grasfrosch_Paarungsrufe.OGG
+- elephant: File:Elephant voice - trumpeting.ogg | CC0 | author: தகவலுழவன் | https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg
+- dog: File:Woof 2 (Gravity Sound).wav | CC BY 4.0 | author: Gravity Sound | https://commons.wikimedia.org/wiki/File:Woof_2_(Gravity_Sound).wav
