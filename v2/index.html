@@ -284,8 +284,11 @@ function pickVoice(){
   }catch(e){}
 }
 if(window.speechSynthesis){pickVoice();window.speechSynthesis.onvoiceschanged=pickVoice}
+var VOICE=window.__VOICE||{};
 function say(text){
-  if(muted||!window.speechSynthesis||!text) return;
+  if(muted||!text) return;
+  if(VOICE[text]){try{var va=new Audio(VOICE[text]);va.play();return}catch(e){}}
+  if(!window.speechSynthesis) return;
   try{
     window.speechSynthesis.cancel();
     var u=new SpeechSynthesisUtterance(text);
