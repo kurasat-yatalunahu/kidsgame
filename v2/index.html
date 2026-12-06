@@ -222,6 +222,19 @@ function ac(){
   if(AC && AC.state==='suspended'){try{AC.resume()}catch(e){}}
   return AC;
 }
+var audioUnlocked=false;
+function unlockAudio(){
+  if(audioUnlocked) return; audioUnlocked=true;
+  try{
+    var c=ac();
+    if(c && c.state==='suspended') c.resume();
+    var b=c.createBuffer(1,1,c.sampleRate||22050), s2=c.createBufferSource();
+    s2.buffer=b; s2.connect(c.destination); s2.start(0);
+  }catch(e){}
+}
+document.addEventListener('pointerdown',unlockAudio,true);
+document.addEventListener('touchstart',unlockAudio,true);
+document.addEventListener('keydown',unlockAudio,true);
 function tone(freq,dur,type,vol,slideTo){
   var c=ac(); if(!c||muted) return;
   var o=c.createOscillator(), g=c.createGain();
@@ -267,15 +280,26 @@ function synthAnimal(k){
   }
 }
 var files={};
-function playAnimal(key){
-  if(muted) return;
+function synthLen(k){
+  switch(k){case 'cat':return 900;case 'dog':return 700;case 'duck':return 820;case 'cow':return 900;
+  case 'sheep':return 900;case 'elephant':return 820;case 'bee':return 700;case 'frog':return 620;default:return 520}
+}
+function playAnimal(key,done){
+  var called=false;
+  function fin(){ if(called) return; called=true; if(done){var d=done; done=null; setTimeout(d,280)} }
+  if(muted){ if(done){var m=done; done=null; m()} return }
   var src=AUDIO[key];
-  if(!src){synthAnimal(key);return}
+  if(!src){ synthAnimal(key); setTimeout(fin,synthLen(key)); return }
   try{
     var a=files[key];
     if(!a){a=new Audio(src);a.preload='auto';files[key]=a}
-    a.currentTime=0; var p=a.play(); if(p&&p.catch) p.catch(function(){synthAnimal(key)});
-  }catch(e){synthAnimal(key)}
+    a.onended=fin;
+    a.currentTime=0;
+    var p=a.play();
+    if(p&&p.catch) p.catch(function(){ synthAnimal(key); setTimeout(fin,synthLen(key)) });
+    var dur=(a.duration&&isFinite(a.duration))?a.duration*1000:1700;
+    setTimeout(fin,dur+400);
+  }catch(e){ synthAnimal(key); setTimeout(fin,synthLen(key)) }
 }
 
 /* ---------- speech ---------- */
@@ -415,7 +439,7 @@ function gAnimals(host){
     b.setAttribute('aria-label',a.n);
     b.addEventListener('click',function(){
       b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
-      playAnimal(a.k); say(a.n);
+      playAnimal(a.k,function(){say(a.n)});
       confetti(host,6,b.offsetLeft+b.offsetWidth/2,b.offsetTop+40);
     });
     wrap.appendChild(b);
@@ -464,7 +488,7 @@ function gBubbles(host){
       n++; count.textContent=n; count.classList.add('show');
       SFX.pop(); sparks(wrap,ev.offsetX+x,ev.offsetY);
       var f=620+n*55; tone(f,0.12,'sine',0.2,f*1.8);
-      if(n%5===0) say(n===10?'عشرة! برافو':'برافو');
+      if(n%5===0){var pr=(n===10?'عشرة! برافو':'برافو');setTimeout(function(){say(pr)},380)}
       setTimeout(function(){ b.remove() },300);
       if(n>=10){ n=0; setTimeout(function(){ count.classList.remove('show'); count.textContent='0' },1400) }
     });
@@ -488,7 +512,7 @@ function gLetters(host){
     b.addEventListener('click',function(){
       if(b.classList.contains('burst')) return;
       b.classList.add('burst');
-      SFX.letter(); say(L.n);
+      SFX.letter(); setTimeout(function(){say(L.n)},280);
       big.innerHTML='<b>'+L.c+'</b>';
       confetti(host,14,b.offsetLeft+b.offsetWidth/2,b.offsetTop+b.offsetHeight/2+big.offsetHeight);
       setTimeout(function(){ big.innerHTML='' },1100);
@@ -547,7 +571,7 @@ function gFirefly(host){
     caught++;
     SFX.sparkle();
     sparks(wrap,ev.offsetX,ev.offsetY,14);
-    say(caught%4===0?'برافو':'');
+    if(caught%4===0) setTimeout(function(){say('برافو')},340);
     place();
   });
   cleanup=function(){ clearInterval(timer) };
@@ -555,7 +579,7 @@ function gFirefly(host){
 
 /* ---------- win ---------- */
 function winGame(){
-  SFX.win(); say('برافو! وصلنا');
+  SFX.win(); setTimeout(function(){say('برافو! وصلنا')},780);
   $('#winArt').src=art('pawn');
   var w=$('#win'); w.hidden=false;
   confetti(w,26,window.innerWidth/2,120);
