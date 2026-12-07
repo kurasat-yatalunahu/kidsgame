@@ -11,9 +11,13 @@ Artwork
 - Type: system font stack only (no webfont is downloaded or bundled).
 
 Sound
-- Every sound is synthesised live with the Web Audio API at play time: bells for
+- All effects are synthesised live with the Web Audio API at play time: bells for
   the flowers (sine partials), soft noise bursts for hops and landings, a triangle
-  blip giggle, and a quiet filtered-noise night breeze. There are no audio files.
+  blip giggle, a celebration chord and a quiet filtered-noise night breeze.
+- One recorded voice line: a woman saying «برافو», recorded for this project by
+  Mahmoud Sayed's assistant, no third-party material. It is embedded in
+  index.html as a base64 MP3 (mono, 24 kHz, 48 kbps, 1.36 s) and plays once at
+  the celebration.
 
 Code
 - index.html and sw.js were written for this scene. No libraries, frameworks or
