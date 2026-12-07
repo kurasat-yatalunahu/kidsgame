@@ -1,0 +1,22 @@
+نور والقنديل — scene v3 — licence record
+========================================
+
+No third-party artwork, audio, fonts or code is used in this scene.
+
+Artwork
+- Every visual is drawn at runtime in JavaScript on a 2D canvas: the sky, stars,
+  moon, hills, grass, the character (body, ears, tail, face, limbs), the flowers,
+  butterflies, fireflies, particles and the rainbow. There are no image files.
+- The app icon is an inline SVG data URI written for this scene.
+- Type: system font stack only (no webfont is downloaded or bundled).
+
+Sound
+- Every sound is synthesised live with the Web Audio API at play time: bells for
+  the flowers (sine partials), soft noise bursts for hops and landings, a triangle
+  blip giggle, and a quiet filtered-noise night breeze. There are no audio files.
+
+Code
+- index.html and sw.js were written for this scene. No libraries, frameworks or
+  copied snippets.
+
+Scene: نور والقنديل, kids game, version 3. Built for Mahmoud Sayed's channel project.
