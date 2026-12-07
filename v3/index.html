@@ -26,6 +26,9 @@
     -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
   }
   #snd:active { transform:scale(.94); }
+  #snd .mute { display:none; }
+  #snd.off .wave { display:none; }
+  #snd.off .mute { display:inline; }
   #dbg {
     position:fixed; top:calc(10px + env(safe-area-inset-top)); inset-inline-start:12px;
     font:11px/1.35 ui-monospace,Menlo,monospace; color:#bfe9d9; background:rgba(0,0,0,.45);
@@ -35,7 +38,16 @@
 </head>
 <body>
 <canvas id="stage" aria-label="لعبة للأطفال: مخلوق صغير يقفز ويُزهر الحقل"></canvas>
-<button id="snd" aria-label="الصوت">🔈</button>
+<button id="snd" aria-label="الصوت" aria-pressed="true">
+  <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+    <path d="M4 9.2h3.1L11.4 6v12L7.1 14.8H4z" fill="currentColor"/>
+    <path class="wave" d="M14.6 8.7a4.6 4.6 0 0 1 0 6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <path class="wave" d="M17.4 6.1a8.4 8.4 0 0 1 0 11.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <g class="mute" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <line x1="14.6" y1="9.4" x2="20.2" y2="14.6"/><line x1="20.2" y1="9.4" x2="14.6" y2="14.6"/>
+    </g>
+  </svg>
+</button>
 <div id="dbg"></div>
 <script>
 /* ============================================================
@@ -1182,8 +1194,9 @@ sndBtn.addEventListener('pointerdown', e => {
   e.stopPropagation();
   AudioKit.resume();
   AudioKit.setOn(!AudioKit.on);
-  sndBtn.textContent = AudioKit.on ? '🔈' : '🔇';
-  sndBtn.style.opacity = AudioKit.on ? '.55' : '.35';
+  sndBtn.classList.toggle('off', !AudioKit.on);
+  sndBtn.setAttribute('aria-pressed', String(AudioKit.on));
+  sndBtn.style.opacity = AudioKit.on ? '.55' : '.4';
 });
 
 /* ---------------- boot ---------------- */
