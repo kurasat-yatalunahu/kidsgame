@@ -22,13 +22,14 @@
     position:fixed; top:calc(10px + env(safe-area-inset-top)); inset-inline-end:12px;
     width:44px; height:44px; border:0; border-radius:50%; z-index:5;
     background:rgba(12,28,40,.42); color:#ffe9c9; font-size:19px; line-height:1;
-    display:grid; place-items:center; opacity:.55; transition:opacity .3s;
+    display:grid; place-items:center; opacity:.7; transition:opacity .3s;
     -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
   }
   #snd:active { transform:scale(.94); }
   #snd .mute { display:none; }
   #snd.off .wave { display:none; }
   #snd.off .mute { display:inline; }
+  #snd.blocked { color:#ffb27a; opacity:.9; }
   #dbg {
     position:fixed; top:calc(10px + env(safe-area-inset-top)); inset-inline-start:12px;
     font:11px/1.35 ui-monospace,Menlo,monospace; color:#bfe9d9; background:rgba(0,0,0,.45);
@@ -69,30 +70,224 @@ const ease = {
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 const pick = arr => arr[(Math.random() * arr.length) | 0];
 
-/* ---------------- audio: everything is synthesised ---------------- */
+/* ---------------- audio: everything is synthesised ----------------
+   Phones and in-app WebViews (WhatsApp, Facebook) interrupt an AudioContext
+   for reasons the page never sees: audio focus, the host activity pausing, the
+   WebView reporting the page hidden. So the graph is built to survive that:
+   the context is unlocked on the first gesture, resumed before every sound,
+   rebuilt if it dies, and no sound can throw and take the graph down.
+   ---------------------------------------------------------------------- */
 const AudioKit = {
-  ctx: null, master: null, ambientGain: null, on: true, started: false,
-  noiseBuf: null,
+  ctx: null, master: null, comp: null, ambientGain: null, noiseBuf: null,
+  voiceBuf: null, voicePlays: 0,
+  on: true, started: false,
+  sounds: 0, errors: 0, lastError: '', rebuilds: 0, resumeTries: 0,
+  blocked: false, watchdog: 0, analyser: null, probeBuf: null, probeTimer: 0, silentHits: 0, peak: 0,
 
-  init() {
-    if (this.ctx) return;
+  /* build (or rebuild) the whole graph on a fresh context */
+  build() {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    this.ctx = new AC();
-    const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -16; comp.knee.value = 22; comp.ratio.value = 3.2;
-    comp.attack.value = 0.004; comp.release.value = 0.22;
-    this.master = this.ctx.createGain();
-    this.master.gain.value = 0.85;
-    this.master.connect(comp).connect(this.ctx.destination);
+    if (!AC) { this.blocked = true; return false; }
+    if (this.ctx) { try { this.ctx.close(); } catch (e) {} this.ctx = null; }
+    let c;
+    try { c = new AC({ latencyHint: 'interactive' }); }
+    catch (e) { try { c = new AC(); } catch (e2) { this.blocked = true; return false; } }
+    this.ctx = c;
 
-    const len = Math.floor(this.ctx.sampleRate * 2.2);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.noiseBuf = buf;
+    try {
+      const comp = c.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 22; comp.ratio.value = 3.2;
+      comp.attack.value = 0.004; comp.release.value = 0.22;
+      const master = c.createGain();
+      master.gain.value = this.on ? 0.85 : 0;
+      master.connect(comp).connect(c.destination);
+      const an = c.createAnalyser();
+      an.fftSize = 512;
+      master.connect(an);
+      this.analyser = an;
+      this.probeBuf = new Float32Array(an.fftSize);
+      this.comp = comp; this.master = master;
+    } catch (e) { this.blocked = true; return false; }
+
+    if (!this.noiseBuf) {
+      const len = Math.floor(c.sampleRate * 2.2);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    }
+    this.ambientGain = null;
     this.startAmbient();
+    this.voiceBuf = null;
     this.loadVoice();
+    return true;
+  },
+
+  /* the first gesture: create, resume and push one silent sample through the
+     graph. This is the unlock every mobile browser actually respects. */
+  unlock() {
+    if (!this.ctx && !this.build()) return false;
+    const c = this.ctx;
+    try {
+      const b = c.createBuffer(1, 1, c.sampleRate);
+      const s = c.createBufferSource();
+      s.buffer = b; s.connect(c.destination); s.start(0);
+    } catch (e) {}
+    const running = this.resume();
+    if (running && !this.started) { this.started = true; this.chime(); }
+    if (!this.watchdog) this.watchdog = setInterval(() => this.check(), 1500);
+    return running;
+  },
+
+  resume() {
+    if (!this.ctx && !this.build()) return false;
+    const c = this.ctx;
+    const started = () => {
+      if (this.ctx !== c) return;
+      if (!this.started) { this.started = true; this.chime(); }
+    };
+    if (c.state === 'running') { started(); return true; }
+    try {
+      const p = c.resume();
+      if (p && p.then) p.then(started).catch(() => {});
+      else setTimeout(started, 80);
+    } catch (e) {}
+    return c.state === 'running';
+  },
+
+  /* Run a sound only on a context that is actually running. resume() resolves
+     later, so a sound scheduled in the same tick as the resume would be
+     scheduled into a suspended timeline and never heard. */
+  withAudio(fn) {
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (c.state === 'running') { fn(); return; }
+    const run = () => { if (this.ctx === c) fn(); };
+    try {
+      const p = c.resume();
+      if (p && p.then) p.then(run).catch(() => {});
+      else setTimeout(run, 80);
+    } catch (e) { setTimeout(run, 80); }
+  },
+
+  /* before every sound: make sure the graph can actually make noise */
+  live() {
+    if (!this.ctx && !this.build()) return false;
+    const c = this.ctx;
+    if (c.state === 'running') return true;
+    this.resumeTries++;
+    try {
+      const p = c.resume();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+    if (c.state === 'running') return true;
+    if (c.state === 'closed' || this.resumeTries > 3) {
+      this.resumeTries = 0;
+      this.rebuilds++;
+      return this.build() ? (this.resume(), this.ctx.state === 'running') : false;
+    }
+    return false;
+  },
+
+  /* A context can be interrupted without ever reporting 'suspended', and it can
+     report 'running' while its clock is frozen because the audio device went
+     away. Silence on its own is NOT evidence of either: the scene is quiet
+     between taps, so a silence test would rebuild a healthy graph. Only a
+     non-running state or a frozen currentTime triggers recovery. */
+  check() {
+    if (!this.ctx || !this.started) return;
+    if (this.ctx.state !== 'running') { this.frozenHits = 0; this.live(); return; }
+    const t = this.ctx.currentTime;
+    if (this._lastClock != null && Math.abs(t - this._lastClock) < 0.0015) {
+      this.frozenHits = (this.frozenHits || 0) + 1;
+      if (this.frozenHits >= 3 && this.rebuilds < 3) { this.frozenHits = 0; this.rebuild(); return; }
+    } else {
+      this.frozenHits = 0;
+    }
+    this._lastClock = t;
+    this.resumeTries = 0;
+  },
+
+  /* every touch is another chance to win the audio device back */
+  gesture() {
+    if (!this.ctx) { this.unlock(); return; }
+    if (this.ctx.state !== 'running') this.unlock(); else this.resume();
+  },
+
+  /* peak of what the graph is actually putting out */
+  probe() {
+    if (!this.analyser || !this.probeBuf) return 0;
+    try {
+      this.analyser.getFloatTimeDomainData(this.probeBuf);
+      let p = 0;
+      for (let i = 0; i < this.probeBuf.length; i++) {
+        const v = Math.abs(this.probeBuf[i]);
+        if (v > p) p = v;
+      }
+      this.peak = p;
+      return p;
+    } catch (e) { return 0; }
+  },
+
+  /* A quiet scene can't tell a dead audio device from a pause, so the signal is
+     only tested during the celebration, where a loud chord and the voice line
+     are certainly playing. Two silent reads there mean the device is gone. */
+  armProbe() {},
+  armSignalCheck() {
+    if (!this.on || this.rebuilds >= 3) return;
+    const self = this;
+    if (this._sigT) { clearTimeout(this._sigT); this._sigT = 0; }
+    let hits = 0, reads = 0;
+    const read = () => {
+      reads++;
+      if (!self.ctx || self.ctx.state !== 'running' || !self.on) return;
+      if (self.probe() >= 0.005) { hits = 0; }
+      else hits++;
+      if (reads < 2) { self._sigT = setTimeout(read, 520); return; }
+      self._sigT = 0;
+      if (hits >= 2 && self.rebuilds < 3) { self.silentHits++; self.rebuild(); }
+    };
+    this._sigT = setTimeout(read, 430);
+  },
+
+  rebuild() {
+    this.rebuilds++;
+    const wasStarted = this.started;
+    this.build();
+    if (wasStarted) this.started = false;   // let the next touch re-unlock and chime
+    this.resume();
+  },
+
+  safe(fn) {
+    try { fn(); this.sounds++; }
+    catch (e) { this.errors++; this.lastError = String((e && e.message) || e); }
+  },
+
+  setOn(v) {
+    this.on = v;
+    if (this.master && this.ctx) {
+      try { this.master.gain.setTargetAtTime(v ? 0.85 : 0, this.ctx.currentTime, 0.03); }
+      catch (e) { this.master.gain.value = v ? 0.85 : 0; }
+    }
+    if (v) this.live();
+  },
+
+  startAmbient() {
+    const c = this.ctx;
+    if (!c || !this.noiseBuf) return;
+    try {
+      const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.6;
+      const g = c.createGain(); g.gain.value = 0.0001;
+      src.connect(lp).connect(g).connect(this.master);
+      const lfo = c.createOscillator(); lfo.frequency.value = 0.055;
+      const lfoG = c.createGain(); lfoG.gain.value = 160;
+      lfo.connect(lfoG).connect(lp.frequency);
+      src.start(); lfo.start();
+      g.gain.linearRampToValueAtTime(0.055, c.currentTime + 4);
+      this.ambientGain = g;
+    } catch (e) { this.errors++; this.lastError = String((e && e.message) || e); }
   },
 
   loadVoice() {
@@ -101,87 +296,53 @@ const AudioKit = {
       const bin = atob(window.VOICE_B64);
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      const self = this;
-      this.ctx.decodeAudioData(arr.buffer, b => { self.voiceBuf = b; }, () => {});
-    } catch (e) {}
+      const self = this, ctx = this.ctx;
+      const done = b => { if (self.ctx === ctx) self.voiceBuf = b; };
+      const p = ctx.decodeAudioData(arr.buffer, done, () => {});
+      if (p && p.then) p.then(done).catch(() => {});
+    } catch (e) { this.errors++; this.lastError = String((e && e.message) || e); }
   },
 
-  playVoice(when, gain) {
-    if (!this.ctx || !this.voiceBuf || !this.on) return false;
-    const t = this.ctx.currentTime + (when || 0);
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.voiceBuf;
-    const g = this.ctx.createGain();
-    g.gain.value = gain == null ? 0.42 : gain;
-    src.connect(g).connect(this.master);
-    src.start(t);
-    this.voicePlays = (this.voicePlays || 0) + 1;
-    return true;
-  },
-
-  resume() {
-    if (!this.ctx) this.init();
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-    if (!this.started && this.ctx) { this.started = true; this.chime(); }
-  },
-
-  startAmbient() {
-    const c = this.ctx;
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.6;
-    const g = c.createGain(); g.gain.value = 0.0;
-    src.connect(lp).connect(g).connect(this.master);
-    const lfo = c.createOscillator(); lfo.frequency.value = 0.055;
-    const lfoG = c.createGain(); lfoG.gain.value = 160;
-    lfo.connect(lfoG).connect(lp.frequency);
-    src.start(); lfo.start();
-    g.gain.linearRampToValueAtTime(0.055, c.currentTime + 4);
-    this.ambientGain = g;
-  },
-
-  setOn(v) {
-    this.on = v;
-    if (this.master) this.master.gain.setTargetAtTime(v ? 0.85 : 0.0, this.ctx.currentTime, 0.05);
-  },
-
-  /* a tuned bell: sine fundamental + soft 2nd/3rd partials, quick bloom, long tail */
-  bell(freq, when = 0, gain = 0.32, dur = 2.0, bright = 1) {
+  /* a tuned bell: sine fundamental + soft partials */
+  bell(freq, when, gain, dur, bright) {
     if (!this.ctx || !this.on) return;
+    when = when || 0; gain = gain == null ? 0.32 : gain; dur = dur || 2.0; bright = bright == null ? 1 : bright;
     const c = this.ctx, t = c.currentTime + when;
     const out = c.createGain(); out.gain.value = 0;
     out.connect(this.master);
     const parts = [[1, 1], [2.01, 0.34 * bright], [3.02, 0.13 * bright], [4.98, 0.05 * bright]];
-    for (const [mult, amp] of parts) {
-      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = freq * mult;
-      const g = c.createGain(); g.gain.value = amp;
+    for (let i = 0; i < parts.length; i++) {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = freq * parts[i][0];
+      const g = c.createGain(); g.gain.value = parts[i][1];
       o.connect(g).connect(out);
-      o.start(t); o.stop(t + dur + 0.1);
+      o.start(t); o.stop(t + dur + 0.12);
     }
     out.gain.setValueAtTime(0, t);
     out.gain.linearRampToValueAtTime(gain, t + 0.012);
     out.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   },
 
-  tone(f0, f1, dur, type = 'sine', gain = 0.2, when = 0, curve = 'exp') {
+  tone(f0, f1, dur, type, gain, when, curve) {
     if (!this.ctx || !this.on) return;
+    type = type || 'sine'; gain = gain == null ? 0.2 : gain; when = when || 0;
     const c = this.ctx, t = c.currentTime + when;
     const o = c.createOscillator(); o.type = type;
     const g = c.createGain(); g.gain.value = 0;
     o.frequency.setValueAtTime(f0, t);
-    if (curve === 'exp') o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    else o.frequency.linearRampToValueAtTime(f1, t + dur);
+    if (curve === 'lin') o.frequency.linearRampToValueAtTime(f1, t + dur);
+    else o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     o.connect(g).connect(this.master);
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    o.start(t); o.stop(t + dur + 0.05);
+    o.start(t); o.stop(t + dur + 0.06);
   },
 
-  noise(dur, gain, f0, f1, type = 'lowpass', when = 0, q = 0.7) {
+  noise(dur, gain, f0, f1, type, when, q) {
     if (!this.ctx || !this.on) return;
+    type = type || 'lowpass'; when = when || 0; q = q == null ? 0.7 : q;
     const c = this.ctx, t = c.currentTime + when;
     const s = c.createBufferSource(); s.buffer = this.noiseBuf;
-    s.playbackRate.value = 1;
     const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t);
     f.frequency.exponentialRampToValueAtTime(Math.max(60, f1), t + dur);
@@ -190,28 +351,110 @@ const AudioKit = {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    s.start(t); s.stop(t + dur + 0.05);
+    s.start(t); s.stop(t + dur + 0.06);
   },
 
-  chime() { this.bell(523.25, 0, 0.16, 1.6); this.bell(783.99, 0.09, 0.13, 1.8); },
+  /* last resort if Web Audio never comes up: a plain <audio> element still
+     plays on a phone, so the celebration keeps its voice. */
+  voiceElement() {
+    if (this._fa === undefined) {
+      this._fa = null;
+      if (window.VOICE_B64) {
+        try {
+          const el = new Audio('data:audio/mpeg;base64,' + window.VOICE_B64);
+          el.preload = 'auto'; el.setAttribute('playsinline', '');
+          this._fa = el;
+        } catch (e) { this._fa = null; }
+      }
+    }
+    return this._fa;
+  },
 
-  hop() { this.tone(190, 430, 0.13, 'sine', 0.13); this.noise(0.09, 0.05, 900, 2600, 'bandpass', 0, 1.2); },
-  land() { this.noise(0.12, 0.1, 700, 140, 'lowpass'); this.tone(150, 78, 0.14, 'sine', 0.13); },
+  playVoiceFallback(when, gain) {
+    const el = this.voiceElement();
+    if (!el) return false;
+    try {
+      el.volume = Math.max(0, Math.min(1, gain == null ? 0.42 : gain));
+      setTimeout(() => {
+        try {
+          el.currentTime = 0;
+          const p = el.play();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }, Math.max(0, (when || 0) * 1000));
+      this.voicePlays++;
+      this.usedFallback = true;
+      return true;
+    } catch (e) { return false; }
+  },
+
+  playVoice(when, gain) {
+    if (!this.on) return false;
+    if (!this.voiceBuf || !this.ctx || this.blocked) return this.playVoiceFallback(when, gain);
+    let ok = false;
+    this.withAudio(() => this.safe(() => {
+      const t = this.ctx.currentTime + (when || 0);
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.voiceBuf;
+      const g = this.ctx.createGain();
+      g.gain.value = gain == null ? 0.42 : gain;
+      src.connect(g).connect(this.master);
+      src.start(t);
+      ok = true;
+    }));
+    if (ok) this.voicePlays++;
+    return ok;
+  },
+
+  /* ---- the sounds of the scene; each one keeps the graph alive ---- */
+  chime() { this.withAudio(() => this.safe(() => { this.bell(523.25, 0, 0.16, 1.6); this.bell(783.99, 0.09, 0.13, 1.8); })); this.armProbe(); },
+  hop() { this.withAudio(() => this.safe(() => { this.tone(190, 430, 0.13, 'sine', 0.13); this.noise(0.09, 0.05, 900, 2600, 'bandpass', 0, 1.2); })); this.armProbe(); },
+  land() { this.withAudio(() => this.safe(() => { this.noise(0.12, 0.1, 700, 140, 'lowpass'); this.tone(150, 78, 0.14, 'sine', 0.13); })); this.armProbe(); },
   giggle() {
-    for (let i = 0; i < 3; i++) this.tone(620 + i * 130, 780 + i * 150, 0.075, 'triangle', 0.13, i * 0.085, 'lin');
-    this.noise(0.05, 0.03, 2400, 3800, 'bandpass', 0.02, 1.6);
+    this.withAudio(() => this.safe(() => {
+      for (let i = 0; i < 3; i++) this.tone(620 + i * 130, 780 + i * 150, 0.075, 'triangle', 0.13, i * 0.085, 'lin');
+      this.noise(0.05, 0.03, 2400, 3800, 'bandpass', 0.02, 1.6);
+    }));
+    this.armProbe();
   },
   sparkle() {
     const base = [1046, 1318, 1568, 2093, 2637];
-    for (let i = 0; i < 4; i++) this.bell(pick(base), i * 0.045, 0.07, 0.9, 0.7);
+    this.withAudio(() => this.safe(() => { for (let i = 0; i < 4; i++) this.bell(pick(base), i * 0.045, 0.07, 0.9, 0.7); }));
   },
-  bloom(note) { this.bell(note, 0, 0.30, 2.4, 1.1); this.bell(note * 2, 0.02, 0.07, 1.2, 1.4); },
-  swoosh() { this.noise(0.5, 0.075, 300, 2600, 'bandpass', 0, 1.1); },
+  bloom(note) { this.withAudio(() => this.safe(() => { this.bell(note, 0, 0.30, 2.4, 1.1); this.bell(note * 2, 0.02, 0.07, 1.2, 1.4); })); this.armProbe(); },
+  swoosh() { this.withAudio(() => this.safe(() => this.noise(0.5, 0.075, 300, 2600, 'bandpass', 0, 1.1))); },
   celebrate() {
-    const ch = [523.25, 659.25, 783.99, 987.77, 1174.66];
-    ch.forEach((f, i) => this.bell(f, i * 0.07, 0.2, 3.2, 1.2));
-    for (let i = 0; i < 6; i++) this.bell(1567.98 * Math.pow(2, i / 12), 0.35 + i * 0.06, 0.06, 1.4, 1.5);
-    this.tone(130.81, 130.81, 1.6, 'sine', 0.1, 0, 'lin');
+    this.withAudio(() => this.safe(() => {
+      const ch = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      ch.forEach((f, i) => this.bell(f, i * 0.07, 0.2, 3.2, 1.2));
+      for (let i = 0; i < 6; i++) this.bell(1567.98 * Math.pow(2, i / 12), 0.35 + i * 0.06, 0.06, 1.4, 1.5);
+      this.tone(130.81, 130.81, 1.6, 'sine', 0.1, 0, 'lin');
+    }));
+    this.armProbe();
+    this.armSignalCheck();
+  },
+
+  /* diagnostics used by the automated checks */
+  status() {
+    return {
+      state: this.ctx ? this.ctx.state : 'none',
+      on: this.on, started: this.started, blocked: this.blocked,
+      sounds: this.sounds, errors: this.errors, lastError: this.lastError,
+      rebuilds: this.rebuilds, resumeTries: this.resumeTries,
+      voice: this.voiceBuf ? +this.voiceBuf.duration.toFixed(2) : 0,
+      voicePlays: this.voicePlays,
+      peak: +this.probe().toFixed(4), silentHits: this.silentHits,
+      clock: this.ctx ? +this.ctx.currentTime.toFixed(2) : 0,
+      frozen: this.frozenHits || 0, fallback: !!this.usedFallback,
+      sr: this.ctx ? this.ctx.sampleRate : 0
+    };
+  },
+
+  capture() {
+    if (!this.ctx || !this.master) return null;
+    const dest = this.ctx.createMediaStreamDestination();
+    this.master.connect(dest);
+    return dest.stream;
   }
 };
 
@@ -1097,11 +1340,16 @@ function creatureHit(x, y) {
 }
 
 function onTap(x, y) {
-  AudioKit.resume();
+  const errs = window.__errs || (window.__errs = []);
+  try { AudioKit.gesture(); } catch (e) { errs.push('audio: ' + e.message); }
   pointer.x = x; pointer.y = y; pointer.active = true;
   pointer.lastTap = performance.now(); pointer.taps++;
   if (hintFade > 0) hintFade = 0;
 
+  try { tapWorld(x, y); } catch (e) { errs.push('tap: ' + e.message); }
+}
+
+function tapWorld(x, y) {
   if (creatureHit(x, y)) {
     creature.react = 1.0;
     creature.cheer = Math.max(creature.cheer, 0.55);
@@ -1122,6 +1370,11 @@ cv.addEventListener('pointerdown', e => {
 }, { passive: false });
 
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+/* a second, independent chance to resume: some phones only hand the audio
+   device back on the gesture that follows the one that started it */
+for (const ev of ['pointerup', 'touchend', 'click']) {
+  document.addEventListener(ev, () => { try { AudioKit.gesture(); } catch (e) {} }, { passive: true });
+}
 cv.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
@@ -1183,8 +1436,12 @@ function frame(ts) {
   if (perf.frames % 60 === 0) adaptQuality();
   if (dbgOn && perf.frames % 12 === 0) {
     const st = fpsStats();
+    const a = AudioKit.status();
     dbgEl.textContent = `fps ${st.avg.toFixed(1)}  p5 ${st.p5.toFixed(1)}  worst ${st.worst.toFixed(0)}ms\n` +
-      `frames ${perf.frames}  flowers ${flowers.length}  bloom ${bloomIndex}`;
+      `frames ${perf.frames}  flowers ${flowers.length}  bloom ${bloomIndex}\n` +
+      `audio ${a.state} on:${a.on} snd:${a.sounds} err:${a.errors} reb:${a.rebuilds} peak:${a.peak}\n` +
+      `clock ${a.clock}s sr:${a.sr} frozen:${a.frozen} fallback:${a.fallback}\n` +
+      `taps ${pointer.taps}  voice ${a.voice}s x${a.voicePlays}${a.lastError ? '\n!' + a.lastError : ''}`;
   }
 }
 
@@ -1220,7 +1477,7 @@ let dbgOn = false;
 const sndBtn = document.getElementById('snd');
 sndBtn.addEventListener('pointerdown', e => {
   e.stopPropagation();
-  AudioKit.resume();
+  if (!AudioKit.ctx) AudioKit.unlock();
   AudioKit.setOn(!AudioKit.on);
   sndBtn.classList.toggle('off', !AudioKit.on);
   sndBtn.setAttribute('aria-pressed', String(AudioKit.on));
@@ -1234,9 +1491,16 @@ function boot() {
   creature.y = groundY;
   creature.s = fitScale();
   seedLife();
-  dbgOn = /[?&]dbg=1/.test(location.search);
+  dbgOn = /[?&](dbg|diag)=1/.test(location.search);
   if (dbgOn) dbgEl.style.display = 'block';
   rafId = requestAnimationFrame(frame);
+
+  setInterval(() => {
+    const a = AudioKit.status();
+    sndBtn.classList.toggle('blocked', a.blocked || a.errors > 0 || a.rebuilds >= 3);
+    sndBtn.classList.toggle('off', !a.on);
+    if (a.blocked) sndBtn.setAttribute('aria-label', 'الصوت غير متاح');
+  }, 2000);
 
   const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if ('serviceWorker' in navigator && secure) {
@@ -1252,21 +1516,44 @@ window.addEventListener('resize', () => {
 window.addEventListener('orientationchange', () => setTimeout(() => { resize(); seedLife(); }, 320));
 document.addEventListener('visibilitychange', () => {
   if (!AudioKit.ctx) return;
-  if (document.hidden) AudioKit.ctx.suspend();
-  else AudioKit.ctx.resume();
+  // Never suspend on hidden: an in-app WebView can report the page hidden while
+  // it is still on screen, which would silence the game for the rest of the visit.
+  if (!document.hidden) AudioKit.resume();
 });
+window.addEventListener('focus', () => { if (AudioKit.ctx) AudioKit.resume(); });
+window.addEventListener('pageshow', () => { if (AudioKit.ctx) AudioKit.resume(); });
 
 /* hooks used by the automated checks */
 window.__errs = [];
 window.addEventListener('error', e => { window.__errs.push(String(e.message) + ' @' + e.lineno); });
 window.addEventListener('unhandledrejection', e => { window.__errs.push('rejection: ' + e.reason); });
 window.__voice = () => ({ loaded: !!AudioKit.voiceBuf, dur: AudioKit.voiceBuf ? +AudioKit.voiceBuf.duration.toFixed(2) : 0, plays: AudioKit.voicePlays || 0 });
+window.__audio = () => AudioKit.status();
+window.__audioTest = {
+  suspend: () => { if (AudioKit.ctx) AudioKit.ctx.suspend(); return AudioKit.ctx ? AudioKit.ctx.state : 'none'; },
+  kill: () => { if (AudioKit.master) { AudioKit.master.disconnect(); return 'master disconnected'; } return 'none'; },
+  _an: null,
+  sample: () => {
+    if (!AudioKit.ctx || !AudioKit.master) return -1;
+    if (!window.__audioTest._an || window.__audioTest._anCtx !== AudioKit.ctx) {
+      const an = AudioKit.ctx.createAnalyser(); an.fftSize = 2048;
+      AudioKit.master.connect(an);
+      window.__audioTest._an = an; window.__audioTest._anCtx = AudioKit.ctx;
+      window.__audioTest._buf = new Float32Array(an.fftSize);
+    }
+    const an = window.__audioTest._an, buf = window.__audioTest._buf;
+    an.getFloatTimeDomainData(buf);
+    let pk = 0; for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > pk) pk = a; }
+    return pk;
+  }
+};
+window.__audioCapture = () => AudioKit.capture();
 window.__fps = () => fpsStats();
 window.__tap = (x, y) => onTap(x, y);
 window.__state = () => ({
   flowers: flowers.length, bloomIndex, celebrating: celebrating === 1,
   x: Math.round(creature.x), y: Math.round(creature.y), air: creature.jump !== null,
-  taps: pointer.taps, audio: AudioKit.ctx ? AudioKit.ctx.state : 'none',
+  taps: pointer.taps, audio: AudioKit.status(),
   w: W, h: H, groundY, fps: fpsStats()
 });
 
