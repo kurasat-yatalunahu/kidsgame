@@ -529,6 +529,12 @@ const HtmlAudioKit = {
   play(name, gain) {
     if (!this.on || !this.started) return false;
     if (!this._built) this.build();
+    /* the first tap arrives in the same tick as the unlock; hold its sounds
+       until an element has actually started, so the very first touch is heard */
+    if (!this.unlocked) {
+      if (!this._q) this._q = [];
+      if (this._q.length < 8) { this._q.push([name, gain]); return true; }
+    }
     const pool = this.pools[name];
     if (!pool || !pool.length) return false;
     let el = pool.find(e => e.paused || e.ended);
@@ -565,7 +571,10 @@ const HtmlAudioKit = {
       try {
         el.muted = true; el.volume = 0;
         const p = el.play();
-        const done = () => { try { el.pause(); el.currentTime = 0; el.muted = false; self.unlocked = true; self.blocked = false; } catch (e) {} };
+        const done = () => {
+          try { el.pause(); el.currentTime = 0; el.muted = false; self.unlocked = true; self.blocked = false; } catch (e) {}
+          self.flush();
+        };
         if (p && p.then) p.then(done).catch(err => { self.lastError = 'unlock:' + (err && err.name || err); });
         else done();
       } catch (e) { this.lastError = 'unlock:' + (e && e.message || e); }
@@ -574,7 +583,16 @@ const HtmlAudioKit = {
     return this.unlocked;
   },
 
-  gesture() { if (!this._built) this.build(); if (!this.unlocked) this.unlock(); return true; },
+  flush() {
+    const q = this._q ? this._q.splice(0) : [];
+    for (const [n, g] of q) this.play(n, g);
+  },
+
+  gesture() {
+    if (!this._built) this.build();
+    if (!this.unlocked) { this.unlock(); setTimeout(() => { if (this._q && this._q.length) { this.unlocked = true; this.flush(); } }, 420); }
+    return true;
+  },
   resume() { return true; },
 
   setOn(v) {
@@ -1736,4 +1754,4 @@ window.__state = () => ({
 boot();
 </script>
 </body>
-  </html>
+    </html>
