@@ -29,6 +29,10 @@
   #snd .mute { display:none; }
   #snd.off .wave { display:none; }
   #snd.off .mute { display:inline; }
+  #snd.off {
+    opacity:1; color:#fff0d8; background:rgba(150,52,38,.72);
+    box-shadow:0 0 0 2px rgba(255,178,122,.55), 0 2px 10px rgba(0,0,0,.35);
+  }
   #snd.blocked { color:#ffb27a; opacity:.9; }
   #dbg {
     position:fixed; top:calc(10px + env(safe-area-inset-top)); inset-inline-start:12px;
