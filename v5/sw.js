@@ -1,7 +1,7 @@
 /* نور والقنديل v5 - offline shell
    Navigations go to the network first so a new version is picked up as soon as
    the device is online; the cache answers when it is not. */
-const CACHE = 'nour-v5-1';
+const CACHE = 'nour-v5-2';
 const ASSETS = ['./', './index.html', './main.js', './audio.js', './clips-a.js', './clips-b.js', './animals.js', './voices-a.js', './voices-b.js'];
 
 self.addEventListener('install', e => {
