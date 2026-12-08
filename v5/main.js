@@ -2495,8 +2495,11 @@ function lettersEnter() {
 
 function lettersLayout() {
   const r = Math.min(W * 0.088, H * 0.046);
-  const topY = Math.max(H * 0.168, 116);   /* clear of the moon */
-  const rowGap = r * 3.0;
+  /* the room's backdrop puts the moon at (W*0.22, max(56, H*0.13)) with this
+     radius, so the grid starts below the moon's disc and never covers it */
+  const moonBottom = Math.max(56, H * 0.13) + Math.min(W, H) * 0.072;
+  const topY = moonBottom + 14 + r;
+  const rowGap = r * 2.9;
   const cols = 4, cw = W / cols;
   letters.items = LETTERS.map((L, i) => {
     const col = i % cols, row = (i / cols) | 0;
@@ -2506,11 +2509,13 @@ function lettersLayout() {
       r, ph: i * 0.7, pop: 0, press: 0
     };
   });
-  letters.bigH = Math.min(H * 0.30, W * 0.62);
   const gridBottom = topY + rowGap + r;
-  const roomForPill = 24 + Math.min(W * 0.075, 26) * 1.75 / 2 + 8;
-  const lowestCy = H - 96 - roomForPill - letters.bigH / 2;
-  letters.bigCy = Math.max(gridBottom + letters.bigH / 2 + 22, Math.min(H * 0.54, lowestCy));
+  const pillSize = Math.min(W * 0.075, 26);
+  const pillH = pillSize * 1.75;
+  const bottomLimit = H - 96;                    /* the dock starts here */
+  const room = bottomLimit - gridBottom - 30 - 22 - pillH;
+  letters.bigH = Math.max(90, Math.min(H * 0.30, W * 0.62, room));
+  letters.bigCy = gridBottom + 30 + letters.bigH / 2;
   letters.bubblePoint = glyphPointFit(r * 1.62, r * 1.80);
   letters.bigPoint = glyphPointFit(letters.bigH, W * 0.76);
 }
@@ -2664,7 +2669,7 @@ function lettersDraw(t) {
     ctx.restore();
 
     const pillSize = Math.min(W * 0.075, 26);
-    drawPill(b.name, W * 0.5, cy + letters.bigH * scale / 2 + 26 + pillSize * 0.9, pillSize, a);
+    drawPill(b.name, W * 0.5, cy + letters.bigH * scale / 2 + 22 + pillSize * 0.88, pillSize, a);
   }
 
   drawParticles();
