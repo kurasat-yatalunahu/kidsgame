@@ -493,14 +493,14 @@ function person(g, cfg) {
   g.save();
   g.rotate(lean);
   const hipW = kid ? 7.5 : 11;
-  const shW = kid ? 10 : 14;
+  const shW = kid ? 10 : 12.5;
   const belly = kid ? 1.5 : 6;
   const tw = kid ? 0 : 1;
   g.beginPath();
   g.moveTo(-hipW, hipY);
-  g.quadraticCurveTo(-hipW - belly, (hipY + shY) * 0.55, -shW, shY);
+  g.quadraticCurveTo(-hipW - belly * 0.7, (hipY + shY) * 0.58, -shW, shY);
   g.quadraticCurveTo(0, shY - 8, shW, shY);
-  g.quadraticCurveTo(hipW + belly, (hipY + shY) * 0.55, hipW, hipY);
+  g.quadraticCurveTo(hipW + belly * 1.9, (hipY + shY) * 0.5, hipW, hipY);
   g.quadraticCurveTo(0, hipY + 7, -hipW, hipY);
   g.closePath();
   g.fillStyle = cloth;
@@ -1225,7 +1225,7 @@ function firePrank(id) {
   if (p.st !== 'armed') return;
   p.st = 'done';
   G.landed++;
-  N.react = p.kind;
+  N.react = p.kind; N.fx = 0;
   N.st = 'react'; N.t = 0; N.dur = REACT[p.kind] || 2;
   const px = (p.when === 'walk') ? N.x : p.x;
   const py = (p.kind === 'cushion') ? L.chair.seat - 10 : FLOOR - 30;
@@ -1286,6 +1286,7 @@ function updateNb(dt) {
       }
     }
   } else if (N.st === 'react') {
+    if (!N.fx && N.t > .33) { N.fx = 1; reactFx(N); }
     if (N.t >= N.dur) {
       N.st = 'look'; N.t = 0; N.dur = 1.7 + 0.4 * G.landed; N.lookN = 0;
       A.play('note5', .34, 1.25);
@@ -1311,6 +1312,24 @@ function updateNb(dt) {
   } else {
     // seated / counter / sink / door
     if (N.t >= N.dur) { N.st = 'idle'; N.t = 0; nextActivity(); }
+  }
+}
+
+function reactFx() {
+  if (N.react === 'tea') {
+    for (let i = 0; i < 28; i++) {
+      spawnP(N.x + N.dir * 14, FLOOR - 152, {
+        vx: N.dir * rnd(110, 300), vy: rnd(-55, 35), g: 420, max: rnd(.35, .7),
+        r0: rnd(2, 4.2), col: '#d8b070', kind: 'drop'
+      });
+    }
+  } else if (N.react === 'chair') {
+    for (let i = 0; i < 10; i++) {
+      spawnP(N.x + rnd(-16, 16), FLOOR - 6, {
+        vx: rnd(-70, 70), vy: rnd(-60, -10), g: 260, max: rnd(.4, .8),
+        r0: rnd(3, 7), col: 'rgba(210,190,160,.9)', kind: 'puff'
+      });
+    }
   }
 }
 
@@ -1558,6 +1577,23 @@ function nbPose(t) {
       P.ab = -.9; P.fb = -.9; P.lean = Math.sin(N.t * 5) * .12;
       P.la = Math.sin(N.t * 8) * .25; P.ra = -Math.sin(N.t * 8) * .25;
       F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
+    } else if (N.react === 'chair') {
+      const k = N.t / N.dur;
+      const tip = clamp(k / .32, 0, 1);
+      const back = 1 - clamp((k - .78) / .22, 0, 1);
+      rot = -1.18 * tip * back;
+      P.aa = 2.1; P.fa = 2.3; P.ab = -.7; P.fb = -.5;
+      P.la = 1.0 * tip; P.ra = .75 * tip; P.ka = -.45; P.kb = -.6;
+      F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
+    } else if (N.react === 'tea') {
+      const k = N.t / N.dur;
+      const j = Math.sin(clamp(k / .3, 0, 1) * Math.PI);
+      P.lean = -.16 * j;
+      P.aa = 1.75 * j + .16; P.fa = 1.95 * j + .1;
+      P.ab = -.5 * j; P.fb = -.45 * j;
+      P.headTilt = -3.2 * j;
+      if (k > .62) { P.lean = .05; P.fa = 2.05; P.fb = -1.7; P.aa = .3; P.ab = -.2; P.headTilt = 0; }
+      F.eyes = 'wide'; F.mouth = k > .62 ? 'flat' : 'open'; F.brow = k > .62 ? 'flat' : 'up';
     } else if (N.react === 'peel') {
       const up = clamp(k / .18, 0, 1), dn = clamp((k - .45) / .2, 0, 1);
       rot = -1.45 * up * (1 - dn);
