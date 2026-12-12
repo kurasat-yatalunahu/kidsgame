@@ -1137,7 +1137,7 @@ function drawPranks2(g, t) {
 
 /* ===== game state & logic ============================================== */
 
-const G = { mode: 'splash', t: 0, hearts: 3, landed: 0, spot: 0, caughtT: 0, panelT: 0, hint: 0, tapGlow: 0, flash: 0 };
+const G = { mode: 'splash', t: 0, hearts: 3, landed: 0, spot: 0, caughtT: 0, panelT: 0, hint: 0, tapGlow: 0, flash: 0, card: 0 };
 const RIPPLES = [];
 const N = {
   x: 252, dir: -1, st: 'sit', t: 0, dur: 7, tx: 252, act: 'sit', plan: 0,
@@ -1479,13 +1479,13 @@ function startGame() {
   A.unlock();
   setLevel(0);
   restart();
-  G.hint = 9;
+  G.hint = 9; G.card = 2.6;
 }
 
 function nextLevel() {
   if (LV + 1 < LEVELS.length) setLevel(LV + 1); else setLevel(0);
   restart();
-  G.hint = 6;
+  G.hint = 6; G.card = 2.6;
 }
 
 /* ---------- input ---------- */
@@ -1753,6 +1753,9 @@ function pipIcon(g, id, x, y, s, col) {
   if (id === 'cushion') { g.beginPath(); g.roundRect(-7, -5, 14, 10, 3); g.fill(); }
   else if (id === 'tap') { g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.stroke(); g.beginPath(); g.moveTo(-3, -3); g.lineTo(3, 3); g.moveTo(3, -3); g.lineTo(-3, 3); g.stroke(); }
   else if (id === 'bucket') { g.beginPath(); g.moveTo(-6, -5); g.lineTo(6, -5); g.lineTo(4, 6); g.lineTo(-4, 6); g.closePath(); g.fill(); }
+  else if (id === 'chair') { g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath(); g.moveTo(-5, -6); g.lineTo(-5, 4); g.lineTo(5, 4); g.stroke(); g.beginPath(); g.moveTo(-5, -2); g.lineTo(5, -2); g.stroke(); }
+  else if (id === 'tea') { g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath(); g.moveTo(-4, -5); g.lineTo(-3, 5); g.lineTo(3, 5); g.lineTo(4, -5); g.closePath(); g.stroke(); }
+  else if (id === 'soap') { g.beginPath(); g.roundRect(-7, -4, 14, 8, 3); g.fill(); }
   else { g.beginPath(); g.arc(-2, 0, 6, -2.1, 2.1); g.stroke(); g.beginPath(); g.arc(4, 0, 4, 2.1, -2.1); g.stroke(); }
   g.restore();
 }
@@ -1826,7 +1829,19 @@ function roundBtn(g, x, y, r, col, icon) {
   }
 }
 
+function drawCard(g, t) {
+  if (G.card == null || G.card <= 0) return;
+  const a = Math.min(1, G.card / .5);
+  g.globalAlpha = a * .92;
+  const y = H * .16;
+  g.fillStyle = 'rgba(26,16,11,.55)';
+  g.beginPath(); g.roundRect(W * .5 - 82, y - 22, 164, 44, 22); g.fill();
+  text(g, LEVELS[LV].label, W / 2, y, 24, '#ffe6b4', '#2a1f19');
+  g.globalAlpha = 1;
+}
+
 function drawPanels(g, t) {
+  drawCard(g, t);
   if (G.mode === 'splash') {
     g.fillStyle = 'rgba(26,16,11,.62)'; g.fillRect(0, 0, W, H);
     const cy = H * 0.30;
@@ -1970,6 +1985,7 @@ let lastTs = 0;
 function step(dt) {
   G.t += dt;
   if (G.hint > 0) G.hint = Math.max(0, G.hint - dt);
+  if (G.card > 0) G.card = Math.max(0, G.card - dt);
   for (let i = RIPPLES.length - 1; i >= 0; i--) { RIPPLES[i].t += dt; if (RIPPLES[i].t > .55) RIPPLES.splice(i, 1); }
   updateParts(dt);
   if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 1.6);
