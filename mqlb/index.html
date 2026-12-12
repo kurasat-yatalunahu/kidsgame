@@ -1169,7 +1169,7 @@ function updateCaught(dt) {
     if (G.hearts <= 0) { G.mode = 'over'; G.panelT = 0; }
     else {
       G.mode = 'play'; G.spot = 0;
-      KID.st = 'idle'; KID.x = 26; KID.bob = 0; KID.dir = 1;
+      KID.st = 'hidden'; KID.x = HIDE[0].x; KID.hide = HIDE[0]; KID.bob = 0; KID.dir = 1;
       N.st = 'idle'; N.t = 0; nextActivity();
       G.flash = .6;
     }
@@ -1531,18 +1531,18 @@ function roundBtn(g, x, y, r, col, icon) {
 
 function drawPanels(g, t) {
   if (G.mode === 'splash') {
-    g.fillStyle = 'rgba(26,16,11,.52)'; g.fillRect(0, 0, W, H);
-    const cy = H * 0.33;
+    g.fillStyle = 'rgba(26,16,11,.62)'; g.fillRect(0, 0, W, H);
+    const cy = H * 0.30;
     text(g, 'مقلب', W / 2, cy, Math.min(86, W * .26), '#ffe6b4', '#2a1f19');
     // little sub line of dots
     g.fillStyle = 'rgba(255,230,180,.75)';
     for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(W / 2 + i * 16, cy + 52, 3.2, 0, TAU); g.fill(); }
     const r = 42 + Math.sin(t * 3) * 2.5;
-    roundBtn(g, W / 2, H * 0.56, r, '#ffc857', 'play');
+    roundBtn(g, W / 2, H * 0.60, r, '#ffc857', 'play');
     // tap hint
     g.globalAlpha = .55 + .35 * Math.sin(t * 2.4);
     g.strokeStyle = '#ffe6b4'; g.lineWidth = 2.4;
-    g.beginPath(); g.arc(W / 2, H * 0.56, r + 14 + Math.sin(t * 2.4) * 4, 0, TAU); g.stroke();
+    g.beginPath(); g.arc(W / 2, H * 0.60, r + 14 + Math.sin(t * 2.4) * 4, 0, TAU); g.stroke();
     g.globalAlpha = 1;
   }
   if (G.mode === 'win') {
@@ -1633,8 +1633,8 @@ function drawRipples(g) {
 
 function drawHintRing(g, t) {
   if (G.hint <= 0 || G.mode !== 'play') return;
-  if (PR.cushion.st !== 'idle') return;
-  const x = PR.cushion.x, y = L.chair.seat - 6;
+  const x = G.hint > 4 ? KID.x : PR.cushion.x;
+  const y = G.hint > 4 ? FLOOR - 62 : L.chair.seat - 6;
   const k = (t * .9) % 1;
   g.globalAlpha = (1 - k) * .85;
   g.strokeStyle = '#ffe6a8'; g.lineWidth = 3;
@@ -1735,4 +1735,4 @@ function boot() {
 boot();
 </script>
 </body>
-</html>
+  </html>
