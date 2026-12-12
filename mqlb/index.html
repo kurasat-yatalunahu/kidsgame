@@ -1221,7 +1221,7 @@ function updateCaught(dt) {
 
 function startWin() {
   G.mode = 'win'; G.panelT = 0;
-  KID.st = 'dance'; KID.hide = null; KID.x = 300; KID.dir = 1; KID.dance = 0; KID.bob = 0;
+  KID.st = 'dance'; KID.hide = null; KID.x = 196; KID.dir = 1; KID.dance = 0; KID.bob = 0;
   A.play('celebrate', .85);
   A.play('giggle', .5, 1.1);
   for (let i = 0; i < 60; i++) {
@@ -1594,15 +1594,15 @@ function drawPanels(g, t) {
     if (G.panelT > .4) {
       const a = clamp((G.panelT - .4) / .4, 0, 1);
       g.globalAlpha = a;
-      const cy = H * .34;
+      const cy = H * .285;
       text(g, 'مبروك', W / 2, cy, Math.min(70, W * .21), '#ffe6b4', '#2a1f19');
       for (let i = 0; i < 3; i++) {
-        const sx = W / 2 + (i - 1) * 34, sy = cy + 62;
+        const sx = W / 2 + (i - 1) * 34, sy = cy + 52;
         g.fillStyle = i < G.hearts ? '#ffc857' : 'rgba(255,230,180,.25)';
         g.strokeStyle = INK; g.lineWidth = 2.5;
         star(g, sx, sy, 13, 6, 5); g.fill(); g.stroke();
       }
-      roundBtn(g, W / 2, H * .62, 40, '#ffc857', 'again');
+      roundBtn(g, W / 2, H * .60, 40, '#ffc857', 'again');
       g.globalAlpha = 1;
     }
   }
@@ -1612,7 +1612,7 @@ function drawPanels(g, t) {
     if (G.panelT > .3) {
       const b = clamp((G.panelT - .3) / .4, 0, 1);
       g.globalAlpha = b;
-      text(g, 'اتمسكت', W / 2, H * .36, Math.min(62, W * .185), '#ffb3a0', '#2a1f19');
+      text(g, 'اتمسكت', W / 2, H * .30, Math.min(62, W * .185), '#ffb3a0', '#2a1f19');
       roundBtn(g, W / 2, H * .58, 40, '#ffc857', 'again');
       g.globalAlpha = 1;
     }
