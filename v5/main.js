@@ -1817,15 +1817,20 @@ function drawPill(text, x, y, size, alpha) {
   ctx.restore();
 }
 
-/* the small night sky shared by the new rooms: sky, stars, moon, hills, grass */
-function buildRoomBack(top, mid, low, hillA, hillB, groundTop, groundBot) {
+/* ---------- three rooms, three places ----------
+   Each room gets its own scene, ground line and light, so a child can tell
+   where they are with one glance. */
+
+/* the animals keep the night meadow: sky, stars, moon, hills, grass */
+function buildNightBack() {
   const c = document.createElement('canvas');
   c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
   const g = c.getContext('2d');
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
 
   const sky = g.createLinearGradient(0, 0, 0, groundY);
-  sky.addColorStop(0, top); sky.addColorStop(0.5, mid); sky.addColorStop(0.92, low);
+  sky.addColorStop(0, '#0a1a20'); sky.addColorStop(0.5, '#173c3f');
+  sky.addColorStop(0.92, '#2f6255');
   g.fillStyle = sky; g.fillRect(0, 0, W, groundY + 2);
 
   let seed = 13;
@@ -1856,17 +1861,164 @@ function buildRoomBack(top, mid, low, hillA, hillB, groundTop, groundBot) {
     }
     g.lineTo(W + 10, groundY + 10); g.lineTo(-10, groundY + 10); g.closePath(); g.fill();
   };
-  hills(horizon + (groundY - horizon) * 0.3, 24, hillA, 0.6);
-  hills(groundY - 5, 12, hillB, 3.1);
+  hills(horizon + (groundY - horizon) * 0.3, 24, '#1c4741', 0.6);
+  hills(groundY - 5, 12, '#12332f', 3.1);
 
   const gr = g.createLinearGradient(0, groundY, 0, H);
-  gr.addColorStop(0, groundTop); gr.addColorStop(1, groundBot);
+  gr.addColorStop(0, '#1b3f33'); gr.addColorStop(1, '#0a1d18');
   g.fillStyle = gr; g.fillRect(0, groundY, W, H - groundY + 1);
   g.strokeStyle = 'rgba(180,235,205,0.18)'; g.lineWidth = 1.3;
   g.beginPath(); g.moveTo(0, groundY + 0.6); g.lineTo(W, groundY + 0.6); g.stroke();
 
   const vg = g.createRadialGradient(W * 0.5, H * 0.6, Math.min(W, H) * 0.24, W * 0.5, H * 0.6, Math.max(W, H) * 0.8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(2,10,16,0.40)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  return c;
+}
+
+/* the letters live in a bright room: warm wall, a lamp, a wooden floor */
+function buildWarmBack() {
+  const c = document.createElement('canvas');
+  c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const floorY = Math.round(H * 0.80);            /* its own ground line, low in the frame */
+
+  const wall = g.createLinearGradient(0, 0, W * 0.4, H);
+  wall.addColorStop(0, '#fbeed6'); wall.addColorStop(0.55, '#f2dcbb'); wall.addColorStop(1, '#e5c8a1');
+  g.fillStyle = wall; g.fillRect(0, 0, W, floorY + 1);
+
+  /* light from the lamp in the top left */
+  const lx = W * 0.17, ly = Math.max(40, H * 0.07), lr = Math.max(W, H) * 0.62;
+  const lg = g.createRadialGradient(lx, ly, 8, lx, ly, lr);
+  lg.addColorStop(0, 'rgba(255,248,220,0.85)');
+  lg.addColorStop(0.4, 'rgba(255,238,196,0.22)');
+  lg.addColorStop(1, 'rgba(255,238,196,0)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, floorY + 1);
+
+  /* a nursery wall of soft dots */
+  let seed = 7;
+  const rr = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let i = 0; i < 70; i++) {
+    const x = rr() * W, y = rr() * (floorY - 20);
+    g.fillStyle = `rgba(176,132,84,${0.05 + rr() * 0.05})`;
+    g.beginPath(); g.arc(x, y, 1.4 + rr() * 2.6, 0, TAU); g.fill();
+  }
+
+  /* the lamp itself: cord, shade, warm bulb */
+  const lampW = Math.max(30, W * 0.10);
+  g.strokeStyle = '#8a6a48'; g.lineWidth = 2.4;
+  g.beginPath(); g.moveTo(lx, 0); g.lineTo(lx, ly - lampW * 0.75); g.stroke();
+  g.fillStyle = '#e8b264';
+  g.beginPath();
+  g.moveTo(lx - lampW, ly - lampW * 0.70); g.lineTo(lx + lampW, ly - lampW * 0.70);
+  g.lineTo(lx + lampW * 0.56, ly + lampW * 0.24); g.lineTo(lx - lampW * 0.56, ly + lampW * 0.24);
+  g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,250,226,0.96)';
+  g.beginPath(); g.ellipse(lx, ly + lampW * 0.40, lampW * 0.46, lampW * 0.28, 0, 0, TAU); g.fill();
+
+  /* wooden floor */
+  const fl = g.createLinearGradient(0, floorY, 0, H);
+  fl.addColorStop(0, '#cf9f6d'); fl.addColorStop(1, '#a2733f');
+  g.fillStyle = fl; g.fillRect(0, floorY, W, H - floorY + 1);
+  g.fillStyle = 'rgba(255,247,230,0.85)'; g.fillRect(0, floorY - 7, W, 7);
+  g.strokeStyle = 'rgba(110,74,38,0.22)'; g.lineWidth = 1;
+  for (let i = 1; i < 5; i++) {
+    const y = floorY + (H - floorY) * i / 5;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+  }
+
+  /* a rug on the floor, so the room reads as a room */
+  const rugY = floorY + (H - floorY) * 0.52;
+  const rugRX = W * 0.36, rugRY = (H - floorY) * 0.30;
+  g.fillStyle = 'rgba(180,96,84,0.55)';
+  g.beginPath(); g.ellipse(W * 0.5, rugY, rugRX, rugRY, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(255,238,214,0.55)'; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(W * 0.5, rugY, rugRX * 0.78, rugRY * 0.72, 0, 0, TAU); g.stroke();
+
+  const vg = g.createRadialGradient(W * 0.5, H * 0.45, Math.min(W, H) * 0.36, W * 0.5, H * 0.45, Math.max(W, H) * 0.92);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(92,60,26,0.18)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  return c;
+}
+
+/* the bubbles live in the water: a surface up high, light shafts, a sandy bed */
+function buildWaterBack() {
+  const c = document.createElement('canvas');
+  c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const surfY = Math.round(H * 0.135);
+  const bedY = Math.round(H * 0.88);
+
+  const wg = g.createLinearGradient(0, 0, 0, H);
+  wg.addColorStop(0, '#1a6b82'); wg.addColorStop(0.35, '#0e4256');
+  wg.addColorStop(0.75, '#082834'); wg.addColorStop(1, '#04141b');
+  g.fillStyle = wg; g.fillRect(0, 0, W, H);
+
+  /* daylight pouring through the surface */
+  const sg = g.createLinearGradient(0, 0, 0, surfY + 60);
+  sg.addColorStop(0, 'rgba(206,250,255,0.70)');
+  sg.addColorStop(1, 'rgba(206,250,255,0)');
+  g.fillStyle = sg; g.fillRect(0, 0, W, surfY + 60);
+
+  /* three light shafts down through the water */
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const b of [[0.14, 0.10], [0.44, 0.13], [0.74, 0.09]]) {
+    const grd = g.createLinearGradient(0, surfY, 0, bedY);
+    grd.addColorStop(0, 'rgba(200,248,255,0.20)');
+    grd.addColorStop(1, 'rgba(200,248,255,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(W * b[0], surfY); g.lineTo(W * (b[0] + b[1]), surfY);
+    g.lineTo(W * (b[0] + b[1] + 0.12), bedY); g.lineTo(W * (b[0] + 0.12), bedY);
+    g.closePath(); g.fill();
+  }
+  g.restore();
+
+  /* the surface line, rippling */
+  g.strokeStyle = 'rgba(226,252,255,0.65)'; g.lineWidth = 2.2;
+  g.beginPath();
+  for (let x = 0; x <= W; x += 6) {
+    const y = surfY + Math.sin(x / W * Math.PI * 5.5) * 4;
+    if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+
+  /* reeds on both sides, growing out of the bed */
+  g.strokeStyle = 'rgba(20,64,58,0.85)'; g.lineCap = 'round';
+  for (const side of [0, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const bx = (side ? 1 : 0) * W + (side ? -1 : 1) * (i * W * 0.028 + 6);
+      const h = (0.16 + (i % 4) * 0.05) * H;
+      g.lineWidth = 2 + (i % 3);
+      g.beginPath();
+      g.moveTo(bx, bedY + 6);
+      g.quadraticCurveTo(bx + (side ? -1 : 1) * 12, bedY - h * 0.6, bx + (side ? -1 : 1) * 22, bedY - h);
+      g.stroke();
+    }
+  }
+
+  /* the bed */
+  const bd = g.createLinearGradient(0, bedY, 0, H);
+  bd.addColorStop(0, '#2f5148'); bd.addColorStop(1, '#16292a');
+  g.fillStyle = bd;
+  g.beginPath(); g.moveTo(0, bedY + 8);
+  for (let x = 0; x <= W; x += 18) g.lineTo(x, bedY + Math.sin(x / W * Math.PI * 2.2) * 8);
+  g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+
+  let seed = 23;
+  const rr = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let i = 0; i < 22; i++) {
+    const x = rr() * W, y = bedY + 12 + rr() * (H - bedY - 18);
+    g.fillStyle = `rgba(190,226,208,${0.06 + rr() * 0.08})`;
+    g.beginPath(); g.ellipse(x, y, 3 + rr() * 6, 2 + rr() * 3, 0, 0, TAU); g.fill();
+  }
+
+  const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.30, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(1,10,14,0.42)');
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
   return c;
 }
@@ -2359,8 +2511,7 @@ function drawAnimal(a, t) {
 }
 
 function animalsDraw(t) {
-  const bg = roomBack(animals.back, () =>
-    buildRoomBack('#0a1a20', '#173c3f', '#2f6255', '#1c4741', '#12332f', '#1b3f33', '#0a1d18'));
+  const bg = roomBack(animals.back, buildNightBack);
   if (bg) ctx.drawImage(bg, 0, 0, W, H);
 
   /* a line of little grass tufts so the rows sit on something */
@@ -2390,11 +2541,10 @@ function animalsDraw(t) {
 
 /* ===== 20_letters.js ===== */
 /* ============================================================
-   Room 2: الحروف — eight letter bubbles. Tap one and the letter
-   grows to the middle of the screen in a real Naskh face, says its
-   name, and rings a note. Every glyph is measured and centred by its
-   ink box, so nothing is stretched and the dots stay where the
-   typeface puts them.
+   Room 2: الحروف — eight letter cards pinned to the wall of a warm
+   room. They stay where they are; a child picks one and it lifts out
+   into the middle of the screen, says its name and rings its note.
+   Open all eight and the cards light up in a row.
    ============================================================ */
 
 const LETTERS = [
@@ -2409,11 +2559,10 @@ const LETTERS = [
 ];
 
 /* ---------- one typeface, measured once ----------
-   The glyphs are drawn from the embedded face (GLYPH_FONT, see the
-   @font-face at the top of the page). At a fixed reference size each
-   letter's ink box is measured, then the letter is scaled so that ink
-   box is centred on the point we ask for. One shared point size for all
-   eight letters keeps their proportions true to each other. */
+   The glyphs come from the embedded face (GLYPH_FONT). At a fixed reference
+   size each letter's ink box is measured, then the letter is scaled so that
+   box is centred where we ask. One shared point size keeps the eight true to
+   each other. */
 const GLYPH_REF = 200;
 const glyphInk = { cache: {}, max: 0 };
 
@@ -2438,8 +2587,6 @@ function inkOf(ch) {
   return m;
 }
 
-/* the point size at which the eight letters fit a box of this ink height and
-   width, measured across the tallest and the widest of them */
 function glyphPointFit(maxInkH, maxInkW) {
   let h = 0, w = 0;
   for (const L of LETTERS) {
@@ -2452,11 +2599,10 @@ function glyphPointFit(maxInkH, maxInkW) {
   return GLYPH_REF * Math.min(maxInkH / h, maxInkW / w);
 }
 
-/* draw one letter with its ink box centred exactly on (cx, cy) */
-function drawGlyph(ch, cx, cy, pointPx, color, shadow) {
+function drawGlyph(ch, cx, cy, pointPx, color) {
   const m = inkOf(ch);
   const s = pointPx / GLYPH_REF;
-  const xc = (m.R - m.L) / 2;            /* ink centre, from the pen */
+  const xc = (m.R - m.L) / 2;
   const yc = (m.D - m.A) / 2;
   ctx.save();
   ctx.translate(cx, cy);
@@ -2464,16 +2610,11 @@ function drawGlyph(ch, cx, cy, pointPx, color, shadow) {
   ctx.font = '700 ' + GLYPH_REF + 'px ' + GLYPH_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  if (shadow) {
-    ctx.fillStyle = shadow;
-    ctx.fillText(ch, -xc + 1.6, -yc + 2.6);
-  }
   ctx.fillStyle = color;
   ctx.fillText(ch, -xc, -yc);
   ctx.restore();
 }
 
-/* the embedded face may land a moment after the first frame: re-measure then */
 function remeasureGlyphs() {
   glyphInk.cache = {}; glyphInk.max = 0;
   try { lettersLayout(); } catch (e) {}
@@ -2485,8 +2626,10 @@ if (document.fonts && document.fonts.load) {
 
 const letters = {
   back: { key: '', canvas: null },
-  items: [], big: null, bigT: 0, t: 0,
-  bigH: 0, bigCy: 0, bigPoint: 0, bubblePoint: 0
+  cards: [], open: null, openT: 0, t: 0,
+  seen: {}, seenCount: 0, finish: 0,
+  cardW: 0, cardH: 0, bigW: 0, bigH: 0, bigCy: 0,
+  cardPoint: 0, bigPoint: 0, gridTop: 0
 };
 
 function lettersEnter() {
@@ -2494,182 +2637,186 @@ function lettersEnter() {
 }
 
 function lettersLayout() {
-  const r = Math.min(W * 0.088, H * 0.046);
-  /* the room's backdrop puts the moon at (W*0.22, max(56, H*0.13)) with this
-     radius, so the grid starts below the moon's disc and never covers it */
-  const moonBottom = Math.max(56, H * 0.13) + Math.min(W, H) * 0.072;
-  const topY = moonBottom + 14 + r;
-  const rowGap = r * 2.9;
-  const cols = 4, cw = W / cols;
-  letters.items = LETTERS.map((L, i) => {
+  const gap = Math.max(7, W * 0.026);
+  const cols = 4, rows = 2;
+  letters.gridTop = Math.max(H * 0.115, 84);
+  const cardW = (W - gap * (cols + 1)) / cols;
+  const cardH = Math.min(cardW * 1.22, H * 0.10);
+  const gridBottom = letters.gridTop + cardH * rows + gap * (rows - 1);
+  const pillSize = Math.min(W * 0.075, 26);
+  const pillH = pillSize * 1.75;
+  const bottomLimit = H - 96;
+  const room = bottomLimit - gridBottom - 18 - 20 - pillH;
+  const bigH = Math.max(110, Math.min(W * 0.62 * 1.22, room));
+  letters.cardW = cardW; letters.cardH = cardH;
+  letters.bigW = bigH / 1.22; letters.bigH = bigH;
+  letters.bigCy = gridBottom + 18 + bigH / 2;
+  letters.cards = LETTERS.map((L, i) => {
     const col = i % cols, row = (i / cols) | 0;
     return {
       ch: L.ch, name: L.name, v: L.v, i,
-      x: cw * (col + 0.5), y: topY + rowGap * row,
-      r, ph: i * 0.7, pop: 0, press: 0
+      x: gap * (col + 1) + cardW * (col + 0.5),
+      y: letters.gridTop + cardH * (row + 0.5) + gap * row,
+      w: cardW, h: cardH, pop: 0, press: 0
     };
   });
-  const gridBottom = topY + rowGap + r;
-  const pillSize = Math.min(W * 0.075, 26);
-  const pillH = pillSize * 1.75;
-  const bottomLimit = H - 96;                    /* the dock starts here */
-  const room = bottomLimit - gridBottom - 30 - 22 - pillH;
-  letters.bigH = Math.max(90, Math.min(H * 0.30, W * 0.62, room));
-  letters.bigCy = gridBottom + 30 + letters.bigH / 2;
-  letters.bubblePoint = glyphPointFit(r * 1.62, r * 1.80);
-  letters.bigPoint = glyphPointFit(letters.bigH, W * 0.76);
+  letters.cardPoint = glyphPointFit(cardH * 0.62, cardW * 0.62);
+  letters.bigPoint = glyphPointFit(bigH * 0.72, letters.bigW * 0.80);
 }
 
 function lettersUpdate(dt, t) {
   letters.t = t;
   updateParticles(dt);
-  for (const it of letters.items) {
-    if (it.pop > 0) it.pop = Math.max(0, it.pop - dt * 2.2);
-    if (it.press > 0) it.press = Math.max(0, it.press - dt * 3.4);
+  for (const c of letters.cards) {
+    if (c.pop > 0) c.pop = Math.max(0, c.pop - dt * 2.2);
+    if (c.press > 0) c.press = Math.max(0, c.press - dt * 3.4);
   }
-  if (letters.big) {
-    letters.bigT += dt;
-    if (letters.bigT > 2.2) letters.big = null;
+  if (letters.open) {
+    letters.openT += dt;
+    if (letters.openT > 2.2) letters.open = null;
   }
+  if (letters.finish > 0) letters.finish = Math.max(0, letters.finish - dt);
 }
 
 /* the letter's rising note first, then its spoken name over the top */
-function sayLetter(it) {
-  try { AudioKit.bloom(SCALE_NOTES[it.i % SCALE_NOTES.length]); } catch (e) {}
-  setTimeout(() => { try { AudioKit.play(it.v); } catch (e) {} }, 280);
+function sayLetter(c) {
+  try { AudioKit.bloom(SCALE_NOTES[c.i % SCALE_NOTES.length]); } catch (e) {}
+  setTimeout(() => { try { AudioKit.play(c.v); } catch (e) {} }, 280);
+}
+
+/* all eight opened: the cards light up one by one, and the notes walk
+   back down the row. Nothing like the meadow's party or the water's wave. */
+function lettersFinish() {
+  letters.finish = 2.6;
+  for (let i = 0; i < 8; i++) {
+    setTimeout(() => {
+      try { AudioKit.bloom(SCALE_NOTES[7 - i]); } catch (e) {}
+    }, 120 + i * 190);
+  }
 }
 
 function lettersTap(x, y) {
-  /* the big letter in the middle is tappable too: hear it again */
-  if (letters.big && letters.bigT < 1.9) {
-    const hw = letters.bigH * 0.5, hh = letters.bigH * 0.62;
+  if (letters.open && letters.openT < 1.9) {
+    const hw = letters.bigW * 0.5, hh = letters.bigH * 0.5;
     if (Math.abs(x - W * 0.5) < hw && Math.abs(y - letters.bigCy) < hh) {
-      letters.bigT = 0;
-      sayLetter(letters.big);
-      spawnCheerSparkle(W * 0.5 + hw * 0.9, letters.bigCy, 8);
+      letters.openT = 0;
+      sayLetter(letters.open);
+      spawnCheerSparkle(W * 0.5 + hw * 0.8, letters.bigCy - hh * 0.7, 7);
       return;
     }
   }
-  for (const it of letters.items) {
-    if (Math.hypot(x - it.x, y - (it.y + Math.sin(letters.t * 1.1 + it.ph) * 4)) < it.r * 1.18) {
-      it.pop = 1; it.press = 1;
-      letters.big = it; letters.bigT = 0;
-      sayLetter(it);
-      spawnCheerSparkle(it.x + it.r * 1.5, it.y, 9);
+  for (const c of letters.cards) {
+    if (Math.abs(x - c.x) < c.w * 0.55 && Math.abs(y - c.y) < c.h * 0.55) {
+      c.pop = 1; c.press = 1;
+      letters.open = c; letters.openT = 0;
+      sayLetter(c);
+      spawnCheerSparkle(c.x + c.w * 0.55, c.y - c.h * 0.45, 7);
+      if (!letters.seen[c.ch]) {
+        letters.seen[c.ch] = 1;
+        letters.seenCount++;
+        if (letters.seenCount === LETTERS.length) lettersFinish();
+      }
       return;
     }
   }
-  /* empty space: a small twinkle so no tap is wasted */
   try { AudioKit.chime(); } catch (e) {}
-  spawnCheerSparkle(x, y, 5);
+  spawnCheerSparkle(x, y, 4);
+}
+
+/* a card: cream face, warm edge, soft shadow */
+function drawCard(x, y, w, h, radius, alpha, glow) {
+  ctx.save();
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  ctx.shadowColor = 'rgba(96,64,28,0.22)';
+  ctx.shadowBlur = Math.max(6, w * 0.10);
+  ctx.shadowOffsetY = Math.max(2, w * 0.045);
+  ctx.fillStyle = '#fffaf0';
+  ctx.beginPath();
+  const r = Math.min(radius, Math.min(w, h) / 2);
+  ctx.moveTo(x - w / 2 + r, y - h / 2);
+  ctx.arcTo(x + w / 2, y - h / 2, x + w / 2, y + h / 2, r);
+  ctx.arcTo(x + w / 2, y + h / 2, x - w / 2, y + h / 2, r);
+  ctx.arcTo(x - w / 2, y + h / 2, x - w / 2, y - h / 2, r);
+  ctx.arcTo(x - w / 2, y - h / 2, x + w / 2, y - h / 2, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = glow > 0 ? 'rgba(255,196,96,' + (0.45 + 0.55 * glow) + ')' : '#d9b98a';
+  ctx.lineWidth = Math.max(1.6, w * 0.022);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function lettersDraw(t) {
-  const bg = roomBack(letters.back, () =>
-    buildRoomBack('#0a1b2c', '#153a55', '#2b5f74', '#1b4152', '#123239', '#173a3c', '#08191b'));
+  const bg = roomBack(letters.back, buildWarmBack);
   if (bg) ctx.drawImage(bg, 0, 0, W, H);
 
-  /* soft fireflies so the room feels alive */
+  const open = letters.open;
+  const dim = open ? (1 - clamp((letters.openT - 1.85) / 0.35, 0, 1)) : 0;
+
+  /* the shelf the cards sit on */
+  const shelfY = letters.gridTop + letters.cardH * 2 + (letters.cardH * 0.22);
+  const shelfX = Math.max(6, W * 0.02);
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 9; i++) {
-    const ph = i * 1.7;
-    const x = (0.08 + 0.84 * ((i * 0.37) % 1)) * W + Math.sin(t * 0.4 + ph) * 16;
-    const y = (0.2 + 0.7 * ((i * 0.61) % 1)) * H + Math.cos(t * 0.33 + ph) * 12;
-    const a = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 1.5 + ph));
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 16);
-    g.addColorStop(0, `rgba(255,236,190,${a})`);
-    g.addColorStop(1, 'rgba(255,236,190,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, 16, 0, TAU); ctx.fill();
-  }
+  ctx.fillStyle = 'rgba(120,80,40,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(W * 0.5, shelfY + 14, (W - shelfX * 2) * 0.52, 10, 0, 0, TAU);
+  ctx.fill();
+  const plank = ctx.createLinearGradient(0, shelfY, 0, shelfY + 14);
+  plank.addColorStop(0, '#d9ad7a'); plank.addColorStop(1, '#b98a56');
+  ctx.fillStyle = plank;
+  ctx.beginPath();
+  const pr = 5;
+  ctx.moveTo(shelfX + pr, shelfY);
+  ctx.arcTo(W - shelfX, shelfY, W - shelfX, shelfY + 14, pr);
+  ctx.arcTo(W - shelfX, shelfY + 14, shelfX, shelfY + 14, pr);
+  ctx.arcTo(shelfX, shelfY + 14, shelfX, shelfY, pr);
+  ctx.arcTo(shelfX, shelfY, W - shelfX, shelfY, pr);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,240,214,0.5)';
+  ctx.fillRect(shelfX + 2, shelfY + 1.5, W - shelfX * 2 - 4, 1.8);
   ctx.restore();
 
-  const big = letters.big;
-  const dim = big ? (1 - clamp((letters.bigT - 1.75) / 0.45, 0, 1)) : 0;
-
-  /* ---- the eight bubbles, each showing its own letter ---- */
+  /* ---- the eight cards, fixed on the wall ---- */
   ctx.save();
   ctx.globalAlpha = 1 - 0.55 * dim;
-  for (const it of letters.items) {
-    const bob = Math.sin(t * 1.1 + it.ph) * 4;
-    const cy = it.y + bob;
-    const pulse = 0.55 + 0.45 * Math.sin(t * 1.8 + it.ph);
-    const grow = 1 + it.press * 0.10 + it.pop * 0.05;
-
-    /* glow */
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(it.x, cy, it.r * 0.2, it.x, cy, it.r * 2.3);
-    g.addColorStop(0, `rgba(255,214,150,${0.16 + 0.10 * pulse})`);
-    g.addColorStop(1, 'rgba(255,214,150,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(it.x, cy, it.r * 2.3, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    /* bubble */
-    ctx.save();
-    ctx.translate(it.x, cy); ctx.scale(grow, grow);
-    const body = ctx.createRadialGradient(-it.r * 0.3, -it.r * 0.35, it.r * 0.1, 0, 0, it.r);
-    body.addColorStop(0, 'rgba(126,196,220,0.46)');
-    body.addColorStop(0.72, 'rgba(40,96,130,0.36)');
-    body.addColorStop(1, 'rgba(16,48,70,0.32)');
-    ctx.fillStyle = body;
-    ctx.beginPath(); ctx.arc(0, 0, it.r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = `rgba(255,233,201,${0.24 + 0.18 * pulse})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(0, 0, it.r - 0.8, 0, TAU); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.13)';
-    ctx.beginPath(); ctx.ellipse(-it.r * 0.34, -it.r * 0.44, it.r * 0.24, it.r * 0.14, -0.7, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    /* its letter, in the typeface, sized to sit inside the bubble */
-    drawGlyph(it.ch, it.x, cy, letters.bubblePoint * grow, '#fff3d8', 'rgba(4,18,26,0.42)');
-
-    /* ring when it opens */
-    if (it.pop > 0) {
-      const k = 1 - it.pop;
-      ctx.save();
-      ctx.globalAlpha = it.pop * 0.55;
-      ctx.strokeStyle = '#ffe9b8'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(it.x, cy, it.r * (1 + k * 1.4), 0, TAU); ctx.stroke();
-      ctx.restore();
+  for (const c of letters.cards) {
+    const grow = 1 + c.press * 0.06 + c.pop * 0.03;
+    let glow = 0;
+    if (letters.finish > 0) {
+      const k = clamp((letters.finish - (2.6 - (c.i * 0.19 + 0.3))) / 0.35, 0, 1);
+      glow = k > 0 ? Math.min(1, k) : 0;
     }
+    drawCard(c.x, c.y, c.w * grow, c.h * grow, c.w * 0.16, 1, glow);
+    drawGlyph(c.ch, c.x, c.y + c.h * 0.02, letters.cardPoint * grow, '#4a3520');
   }
   ctx.restore();
 
-  /* ---- the letter the child picked: big, centred, with its name ---- */
-  if (letters.big) {
-    const b = letters.big;
-    const k = clamp(letters.bigT / 0.26, 0, 1);
-    const out = clamp((letters.bigT - 1.75) / 0.45, 0, 1);
+  /* ---- the card the child picked, lifted into the middle ---- */
+  if (open) {
+    const k = clamp(letters.openT / 0.26, 0, 1);
+    const out = clamp((letters.openT - 1.85) / 0.35, 0, 1);
     const a = (1 - out) * ease.outCubic(k);
-    const scale = lerp(0.62, 1, ease.outBack(k)) * (1 - out * 0.10);
+    const scale = lerp(0.72, 1, ease.outBack(k)) * (1 - out * 0.06);
     const cy = letters.bigCy;
-    const size = letters.bigPoint * scale;
+    const w = letters.bigW * scale, h = letters.bigH * scale;
 
     ctx.save();
-    ctx.globalAlpha = a * 0.34;
-    ctx.fillStyle = '#07161f';
+    ctx.globalAlpha = a * 0.30;
+    ctx.fillStyle = '#f6e6c8';
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
 
     ctx.save();
-    ctx.globalAlpha = a * 0.95;
-    const g = ctx.createRadialGradient(W * 0.5, cy, size * 0.1, W * 0.5, cy, size * 1.35);
-    g.addColorStop(0, 'rgba(255,224,170,0.20)');
-    g.addColorStop(1, 'rgba(255,224,170,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(W * 0.5, cy, size * 1.35, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    ctx.save();
     ctx.globalAlpha = a;
-    drawGlyph(b.ch, W * 0.5, cy, size, '#fff4da', 'rgba(0,0,0,0.30)');
+    drawCard(W * 0.5, cy, w, h, w * 0.13, 1, 0);
+    drawGlyph(open.ch, W * 0.5, cy + h * 0.02, letters.bigPoint * scale, '#4a3520');
     ctx.restore();
 
     const pillSize = Math.min(W * 0.075, 26);
-    drawPill(b.name, W * 0.5, cy + letters.bigH * scale / 2 + 22 + pillSize * 0.88, pillSize, a);
+    drawPill(open.name, W * 0.5, cy + h / 2 + 20 + pillSize * 0.88, pillSize, a);
   }
 
   drawParticles();
@@ -2677,30 +2824,35 @@ function lettersDraw(t) {
 
 /* ===== 30_bubbles.js ===== */
 /* ============================================================
-   Room 4: الفقاعات — bubbles drift up out of the pond. Tap one and
-   it pops with a rising note. Ten pops and the garden cheers.
+   Room 4: الفقاعات — bubbles rise out of the water and keep going.
+   Catch one before it reaches the surface: it pops with a rising
+   note. Let it get away and it fizzes away at the surface uncounted.
+   Ten caught and the water itself answers with a wave.
    ============================================================ */
 
 const bubbles = {
   back: { key: '', canvas: null },
-  list: [], count: 0, goal: 10, t: 0, spawnT: 0,
-  cheer: 0, rings: [], lastNote: 0
+  list: [], rings: [], count: 0, goal: 10, t: 0, spawnT: 0,
+  wave: 0, lastNote: 0, escaped: 0
 };
 
 const BUBBLE_TINTS = [
-  ['rgba(170,235,255,0.52)', 'rgba(70,165,215,0.34)'],
-  ['rgba(255,215,240,0.52)', 'rgba(205,120,185,0.32)'],
-  ['rgba(210,255,225,0.52)', 'rgba(100,195,150,0.32)'],
-  ['rgba(255,240,190,0.54)', 'rgba(215,175,95,0.32)']
+  ['rgba(190,246,255,0.72)', 'rgba(96,196,240,0.46)'],
+  ['rgba(255,226,246,0.72)', 'rgba(228,146,208,0.44)'],
+  ['rgba(216,255,232,0.72)', 'rgba(120,214,170,0.44)'],
+  ['rgba(255,246,206,0.74)', 'rgba(232,196,116,0.44)']
 ];
+
+function surfaceY() { return Math.round(H * 0.135); }
 
 function bubblesEnter() {
   bubbles.list.length = 0;
   bubbles.rings.length = 0;
   bubbles.count = 0;
   bubbles.spawnT = 0;
-  bubbles.cheer = 0;
-  for (let i = 0; i < 5; i++) spawnBubble(rnd(0.1, 0.9) * H);
+  bubbles.wave = 0;
+  bubbles.escaped = 0;
+  for (let i = 0; i < 5; i++) spawnBubble(rnd(0.25, 0.95) * H);
 }
 
 function bubblesLayout() {
@@ -2708,14 +2860,14 @@ function bubblesLayout() {
 }
 
 function spawnBubble(startY) {
-  const r = rnd(Math.min(W, H) * 0.075, Math.min(W, H) * 0.125);
+  const r = rnd(Math.min(W, H) * 0.070, Math.min(W, H) * 0.115);
   const b = {
     x: rnd(r + 6, W - r - 6),
     y: startY != null ? startY : H + r,
     r,
-    vy: rnd(26, 52),
+    vy: rnd(34, 62),
     ph: rnd(0, TAU),
-    drift: rnd(10, 26),
+    drift: rnd(12, 30),
     tint: (Math.random() * BUBBLE_TINTS.length) | 0,
     wob: rnd(0, TAU)
   };
@@ -2728,18 +2880,23 @@ function bubblesUpdate(dt, t) {
   updateParticles(dt);
 
   bubbles.spawnT -= dt;
-  if (bubbles.spawnT <= 0 && bubbles.list.length < 6) {
-    bubbles.spawnT = rnd(0.35, 0.9);
+  if (bubbles.spawnT <= 0 && bubbles.list.length < 7) {
+    bubbles.spawnT = rnd(0.25, 0.7);
     spawnBubble();
   }
 
-  const topLimit = Math.max(H * 0.10, 60);
+  const surf = surfaceY();
   for (let i = bubbles.list.length - 1; i >= 0; i--) {
     const b = bubbles.list[i];
     b.y -= b.vy * dt;
     b.wob += dt * 1.6;
     b.x += Math.sin(b.wob) * b.drift * dt;
-    if (b.y + b.r < topLimit) { bubbles.list.splice(i, 1); continue; }
+    if (b.y + b.r < surf) {                  /* it got away: a fizz, no count */
+      bubbles.rings.push({ x: b.x, y: surf, r: b.r * 0.8, t: 0, tint: b.tint, fizz: 1 });
+      bubbles.list.splice(i, 1);
+      bubbles.escaped++;
+      continue;
+    }
     if (b.x < b.r) { b.x = b.r; }
     if (b.x > W - b.r) { b.x = W - b.r; }
   }
@@ -2750,13 +2907,13 @@ function bubblesUpdate(dt, t) {
     if (r.t > 0.5) bubbles.rings.splice(i, 1);
   }
 
-  if (bubbles.cheer > 0) bubbles.cheer = Math.max(0, bubbles.cheer - dt);
+  if (bubbles.wave > 0) bubbles.wave = Math.max(0, bubbles.wave - dt);
 }
 
 function bubblesTap(x, y) {
   for (let i = bubbles.list.length - 1; i >= 0; i--) {
     const b = bubbles.list[i];
-    if (Math.hypot(x - b.x, y - b.y) < b.r * 1.05) {
+    if (Math.hypot(x - b.x, y - b.y) < b.r * 1.08) {
       bubbles.list.splice(i, 1);
       bubbles.rings.push({ x: b.x, y: b.y, r: b.r, t: 0, tint: b.tint });
       spawnCheerSparkle(b.x, b.y, 12);
@@ -2764,11 +2921,16 @@ function bubblesTap(x, y) {
       bubbles.lastNote = Math.min(7, bubbles.count - 1);
       try { AudioKit.bloom(SCALE_NOTES[bubbles.lastNote]); } catch (e) {}
       if (bubbles.count >= bubbles.goal) {
-        bubbles.cheer = 2.4;
         bubbles.count = 0;
-        try { AudioKit.celebrate(); AudioKit.playVoice(0.55, 0.40); } catch (e) {}
-        for (const bb of bubbles.list) spawnCheerSparkle(bb.x, bb.y, 8);
-        for (let k = 0; k < 6; k++) spawnBubble(rnd(H * 0.55, H * 0.95));
+        bubbles.wave = 1.8;
+        /* the water's own answer: the notes climb, and nothing is spoken */
+        for (let k = 0; k < 8; k++) {
+          setTimeout(() => { try { AudioKit.bloom(SCALE_NOTES[k]); } catch (e) {} }, k * 75);
+        }
+        for (let k = 0; k < 6; k++) {
+          bubbles.rings.push({ x: W * rnd(0.15, 0.85), y: H - rnd(0, 40), r: rnd(30, 70), t: -k * 0.06, tint: 0 });
+        }
+        for (let k = 0; k < 5; k++) spawnBubble(rnd(H * 0.6, H * 0.98));
       }
       return;
     }
@@ -2778,26 +2940,40 @@ function bubblesTap(x, y) {
 }
 
 function bubblesDraw(t) {
-  const bg = roomBack(bubbles.back, () =>
-    buildRoomBack('#071826', '#123350', '#24506b', '#183c53', '#0f2c3a', '#133238', '#06161c'));
+  const bg = roomBack(bubbles.back, buildWaterBack);
   if (bg) ctx.drawImage(bg, 0, 0, W, H);
 
-  /* the pond's own light from below */
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const pond = ctx.createRadialGradient(W * 0.5, H + 40, 20, W * 0.5, H + 40, Math.max(W, H) * 0.8);
-  pond.addColorStop(0, 'rgba(120,220,230,0.16)');
-  pond.addColorStop(1, 'rgba(120,220,230,0)');
-  ctx.fillStyle = pond;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
+  const surf = surfaceY();
+
+  /* the wave: a band of light that climbs out of the water */
+  if (bubbles.wave > 0) {
+    const k = 1 - bubbles.wave / 1.8;
+    const crest = lerp(H * 0.98, surf - H * 0.10, ease.outCubic(clamp(k * 1.25, 0, 1)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const band = ctx.createLinearGradient(0, crest - H * 0.22, 0, crest + 12);
+    band.addColorStop(0, 'rgba(180,245,255,0)');
+    band.addColorStop(0.75, 'rgba(180,245,255,0.20)');
+    band.addColorStop(1, 'rgba(220,255,255,0.42)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, crest - H * 0.22, W, H * 0.22 + 12);
+    ctx.strokeStyle = 'rgba(235,255,255,0.75)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 8) {
+      const y = crest + Math.sin(x / W * Math.PI * 4 + k * 6) * 7;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 
   for (const b of bubbles.list) {
     const tint = BUBBLE_TINTS[b.tint];
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, b.r * 1.5);
-    g.addColorStop(0, 'rgba(190,240,255,0.10)');
+    g.addColorStop(0, 'rgba(190,240,255,0.12)');
     g.addColorStop(1, 'rgba(190,240,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.5, 0, TAU); ctx.fill();
@@ -2810,50 +2986,46 @@ function bubblesDraw(t) {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
 
-    ctx.strokeStyle = 'rgba(230,250,255,0.42)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(230,250,255,0.48)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 0.8, 0, TAU); ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fillStyle = 'rgba(255,255,255,0.46)';
     ctx.beginPath(); ctx.ellipse(b.x - b.r * 0.34, b.y - b.r * 0.40, b.r * 0.24, b.r * 0.14, -0.7, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.20)';
     ctx.beginPath(); ctx.arc(b.x + b.r * 0.26, b.y + b.r * 0.30, b.r * 0.10, 0, TAU); ctx.fill();
   }
 
-  /* pop rings */
+  /* pop rings and the fizz of a bubble that got away */
   for (const r of bubbles.rings) {
-    const k = r.t / 0.5;
+    if (r.t < 0) continue;
+    const k = clamp(r.t / 0.5, 0, 1);
     ctx.save();
-    ctx.globalAlpha = (1 - k) * 0.7;
-    ctx.strokeStyle = '#e6fbff';
+    ctx.globalAlpha = (1 - k) * (r.fizz ? 0.45 : 0.7);
+    ctx.strokeStyle = r.fizz ? '#cdf4ff' : '#e6fbff';
     ctx.lineWidth = 2.4 * (1 - k) + 0.6;
-    ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1 + k * 0.9), 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1 + k * (r.fizz ? 1.6 : 0.9)), 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
   drawParticles();
 
-  /* how many popped so far, as a row of dots at the top */
+  /* how many caught so far: little bubbles floating under the surface */
   const dots = bubbles.goal;
   const dw = Math.min(W * 0.055, 22);
   const total = dots * dw;
-  const y = Math.max(28, H * 0.055);
+  const y = surf + Math.max(24, H * 0.045);
   for (let i = 0; i < dots; i++) {
     const x = W * 0.5 - total / 2 + dw * (i + 0.5);
     const on = i < bubbles.count;
-    ctx.beginPath(); ctx.arc(x, y, dw * 0.26, 0, TAU);
     if (on) {
-      ctx.fillStyle = '#ffe9b8';
-      ctx.fill();
+      ctx.fillStyle = 'rgba(200,246,255,0.85)';
+      ctx.beginPath(); ctx.arc(x, y, dw * 0.28, 0, TAU); ctx.fill();
     } else {
-      ctx.strokeStyle = 'rgba(255,233,184,0.35)';
-      ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,246,255,0.34)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(x, y, dw * 0.28, 0, TAU); ctx.stroke();
     }
-  }
-
-  if (bubbles.cheer > 0) {
-    const a = Math.min(1, bubbles.cheer / 0.6);
-    drawPill('برافو', W * 0.5, H * 0.30, Math.min(W * 0.11, 34), a);
   }
 }
 
