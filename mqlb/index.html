@@ -150,6 +150,10 @@ function buildBack() {
   // ---- clock
   drawClockInto(g, 246, FLOOR - 268, 21);
 
+  // ---- wall shelf with plates, and a small mirror
+  drawShelfInto(g, 150, FLOOR - 330, 96);
+  drawMirrorInto(g, 60, FLOOR - 400, 46, 62);
+
   // ---- floor (perspective boards receding to the wall line)
   const fg = g.createLinearGradient(0, FLOOR, 0, H);
   fg.addColorStop(0, '#8f6136');
@@ -237,6 +241,45 @@ function drawFrameInto(g, x, y, w, h) {
   g.fillStyle = '#e8d9a8'; g.beginPath();
   g.arc(x + w * .68, y + 20, 6, 0, TAU); g.fill();
   g.fillStyle = 'rgba(90,60,35,.35)'; g.fillRect(x, y + h - 2, w, 2);
+}
+
+function drawShelfInto(g, x, y, w) {
+  g.fillStyle = 'rgba(90,60,35,.16)';
+  g.fillRect(x + 3, y + 4, w, 7);
+  g.fillStyle = '#c08a52'; g.fillRect(x, y, w, 7);
+  g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x, y, w, 2);
+  g.strokeStyle = 'rgba(90,60,35,.35)'; g.lineWidth = 1.4; g.strokeRect(x, y, w, 7);
+  // brackets
+  g.fillStyle = '#a9713f';
+  g.beginPath(); g.moveTo(x + 8, y + 7); g.lineTo(x + 20, y + 7); g.lineTo(x + 8, y + 20); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(x + w - 8, y + 7); g.lineTo(x + w - 20, y + 7); g.lineTo(x + w - 8, y + 20); g.closePath(); g.fill();
+  // plates standing on the shelf
+  const cols = ['#f7efe0', '#8fb7c9', '#f2d9a8'];
+  for (let i = 0; i < 3; i++) {
+    const cx = x + 24 + i * 24, r = 11 - i * 1.2;
+    g.fillStyle = cols[i];
+    g.strokeStyle = 'rgba(90,60,35,.45)'; g.lineWidth = 1.6;
+    g.beginPath(); g.ellipse(cx, y - r, r, r, 0, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = 'rgba(120,85,50,.30)';
+    g.beginPath(); g.ellipse(cx, y - r, r * .55, r * .55, 0, 0, TAU); g.stroke();
+  }
+  // little jar on the end
+  g.fillStyle = '#8fb7c9'; g.strokeStyle = 'rgba(90,60,35,.45)'; g.lineWidth = 1.4;
+  g.beginPath(); g.roundRect(x + w - 22, y - 16, 12, 16, 3); g.fill(); g.stroke();
+  g.fillStyle = '#6f9a5e';
+  g.beginPath(); g.ellipse(x + w - 16, y - 22, 7, 6, 0, 0, TAU); g.fill();
+}
+
+function drawMirrorInto(g, x, y, w, h) {
+  g.fillStyle = 'rgba(90,60,35,.18)'; g.fillRect(x + 2, y + 3, w, h);
+  g.fillStyle = '#c9a24a'; g.fillRect(x, y, w, h);
+  const mg = g.createLinearGradient(x, y, x + w, y + h);
+  mg.addColorStop(0, '#dce9ea'); mg.addColorStop(.45, '#b9cfd3'); mg.addColorStop(.55, '#eef6f6');
+  mg.addColorStop(1, '#a8bfc4');
+  g.fillStyle = mg; g.fillRect(x + 4, y + 4, w - 8, h - 8);
+  g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(x + 10, y + h - 14); g.lineTo(x + w - 12, y + 12); g.stroke();
+  g.strokeStyle = 'rgba(90,60,35,.30)'; g.lineWidth = 1.4; g.strokeRect(x, y, w, h);
 }
 
 function drawClockInto(g, cx, cy, r) {
@@ -1680,6 +1723,8 @@ function frame(ts) {
 
 window.__sim = sec => { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) step(1 / 60); return window.__state(); };
 window.__arm = id => { armPrank(PR[id]); return window.__state(); };
+window.__force = id => { PR[id].st = 'armed'; firePrank(id); return window.__state(); };
+window.__caught = () => { startCaught(); return window.__state(); };
 window.__hide = () => { KID.x = HIDE[2].x; KID.st = 'hidden'; KID.hide = HIDE[2]; return window.__state(); };
 
 /* ---------- input & boot ---------- */
