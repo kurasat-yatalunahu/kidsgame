@@ -965,6 +965,176 @@ function drawCushionSpring(g, x, y, k) {
   g.restore();
 }
 
+/* ===== level 2: the dining room at night =============================== */
+
+const NIGHT = {
+  on: false,
+  tint: 'rgba(24,26,52,.52)',
+  lamp: 'rgba(255,196,110,.85)'
+};
+
+function drawNight(g, t) {
+  if (!NIGHT.on) return;
+  // darken the room, then repaint the window as a night sky
+  g.fillStyle = NIGHT.tint;
+  g.fillRect(0, 0, W, FLOOR + 4);
+  // floor gets a cooler, darker wash
+  const fg = g.createLinearGradient(0, FLOOR, 0, H);
+  fg.addColorStop(0, 'rgba(18,20,40,.62)');
+  fg.addColorStop(1, 'rgba(12,14,30,.42)');
+  g.fillStyle = fg; g.fillRect(0, FLOOR, W, H - FLOOR);
+  // window at night
+  const wx = 291, wy = FLOOR - 330, ww = 88, wh = 170;
+  const sky = g.createLinearGradient(0, wy, 0, wy + wh);
+  sky.addColorStop(0, '#1b2450'); sky.addColorStop(.7, '#2b3566'); sky.addColorStop(1, '#3a3a5c');
+  g.fillStyle = sky; g.fillRect(wx, wy, ww, wh);
+  g.fillStyle = '#ffeec2';
+  g.beginPath(); g.arc(wx + ww * .68, wy + wh * .26, 9, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 14; i++) {
+    const sx = wx + ((i * 37) % ww), sy = wy + ((i * 53) % (wh * .62));
+    g.beginPath(); g.arc(sx, sy, .9 + (i % 3) * .5, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#12183a';
+  g.beginPath();
+  g.moveTo(wx, wy + wh * .74);
+  g.lineTo(wx + ww * .22, wy + wh * .66); g.lineTo(wx + ww * .42, wy + wh * .74);
+  g.lineTo(wx + ww * .62, wy + wh * .62); g.lineTo(wx + ww * .82, wy + wh * .74);
+  g.lineTo(wx + ww, wy + wh * .70); g.lineTo(wx + ww, wy + wh); g.lineTo(wx, wy + wh);
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(247,236,216,.85)'; g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(wx + ww / 2, wy); g.lineTo(wx + ww / 2, wy + wh);
+  g.moveTo(wx, wy + wh * .52); g.lineTo(wx + ww, wy + wh * .52);
+  g.stroke();
+  // window glow on the floor
+  const gl = g.createRadialGradient(wx + ww / 2, wy + wh, 10, wx + ww / 2, wy + wh, 150);
+  gl.addColorStop(0, 'rgba(120,150,230,.20)'); gl.addColorStop(1, 'rgba(120,150,230,0)');
+  g.fillStyle = gl; g.fillRect(0, wy, W, FLOOR - wy + 200);
+}
+
+/* ---- fridge ---- */
+function drawFridge(g) {
+  const x = 80, w = 48, top = FLOOR - 118;
+  g.fillStyle = 'rgba(60,30,15,.20)';
+  g.fillRect(x + 3, FLOOR - 4, w, 6);
+  g.fillStyle = '#dfe7e6'; g.strokeStyle = INK; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(x, top, w, 118, 6); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(90,60,35,.35)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(x, top + 42); g.lineTo(x + w, top + 42); g.stroke();
+  g.fillStyle = '#b9c4c6';
+  g.beginPath(); g.roundRect(x + w - 12, top + 20, 4, 16, 2); g.fill();
+  g.beginPath(); g.roundRect(x + w - 12, top + 52, 4, 20, 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.55)';
+  g.fillRect(x + 6, top + 6, 5, 100);
+  // a magnet
+  g.fillStyle = '#e0664a';
+  g.beginPath(); g.arc(x + 16, top + 60, 4, 0, TAU); g.fill();
+}
+
+/* ---- tall china cabinet ---- */
+function drawCabinet(g) {
+  const x = 296, w = 60, h = 120, top = FLOOR - h;
+  g.fillStyle = 'rgba(60,30,15,.20)';
+  g.fillRect(x + 3, FLOOR - 4, w, 6);
+  g.fillStyle = C.wood; g.strokeStyle = INK; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(x, top, w, h, 4); g.fill(); g.stroke();
+  g.fillStyle = C.woodDark;
+  g.fillRect(x + 5, top + 8, w - 10, 52);
+  g.fillRect(x + 5, top + 66, w / 2 - 8, 46);
+  g.fillRect(x + w / 2 + 3, top + 66, w / 2 - 8, 46);
+  // glass doors with plates behind
+  g.fillStyle = 'rgba(220,235,235,.55)';
+  g.fillRect(x + 8, top + 11, w - 16, 46);
+  g.strokeStyle = 'rgba(90,60,35,.45)'; g.lineWidth = 1.6;
+  g.beginPath(); g.moveTo(x + w / 2, top + 11); g.lineTo(x + w / 2, top + 57); g.stroke();
+  g.fillStyle = '#f7efe0';
+  for (let i = 0; i < 3; i++) {
+    g.beginPath(); g.ellipse(x + 18 + i * 13, top + 34, 5.5, 9, 0, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#e8c46a';
+  g.beginPath(); g.arc(x + w / 2 - 4, top + 88, 2.4, 0, TAU); g.fill();
+  g.beginPath(); g.arc(x + w / 2 + 4, top + 88, 2.4, 0, TAU); g.fill();
+}
+
+/* ---- dining table + chairs ---- */
+function drawDining(g, wobble) {
+  const tx = 150, tw = 122, ty = FLOOR - 54;
+  // table top
+  g.fillStyle = C.wood; g.strokeStyle = INK; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(tx, ty, tw, 10, 4); g.fill(); g.stroke();
+  g.fillStyle = C.woodLight; g.fillRect(tx + 2, ty + 1, tw - 4, 3);
+  // legs
+  g.fillStyle = C.woodDark;
+  g.fillRect(tx + 8, ty + 10, 7, FLOOR - ty - 10);
+  g.fillRect(tx + tw - 15, ty + 10, 7, FLOOR - ty - 10);
+  // tablecloth edge
+  g.fillStyle = 'rgba(240,232,214,.92)';
+  g.beginPath(); g.roundRect(tx + 14, ty - 2, tw - 28, 7, 3); g.fill();
+  // plate + glass on the table
+  g.fillStyle = '#f7efe0'; g.strokeStyle = 'rgba(90,60,35,.5)'; g.lineWidth = 1.8;
+  g.beginPath(); g.ellipse(tx + 40, ty - 2, 13, 5, 0, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(210,160,90,.95)'; g.strokeStyle = INK; g.lineWidth = 2;
+  g.beginPath(); g.roundRect(tx + 24, ty - 16, 9, 14, 3); g.fill(); g.stroke();
+  // chairs
+  drawChairSide(g, tx + 6, FLOOR, 1, wobble);
+  drawChairSide(g, tx + tw - 28, FLOOR, -1, 0);
+}
+
+function drawChairSide(g, x, y, dir, wobble) {
+  const seatY = y - 38;
+  g.save();
+  g.translate(x, y);
+  if (wobble) g.rotate(wobble);
+  // back
+  g.fillStyle = C.woodDark; g.strokeStyle = INK; g.lineWidth = 2.6;
+  g.beginPath(); g.roundRect(dir > 0 ? -6 : 26, seatY - 46, 8, 48, 3); g.fill(); g.stroke();
+  g.beginPath(); g.roundRect(dir > 0 ? -6 : 26, seatY - 46, 22, 7, 3); g.fill(); g.stroke();
+  // seat
+  g.fillStyle = C.wood;
+  g.beginPath(); g.roundRect(-10, seatY, 34, 8, 3); g.fill(); g.stroke();
+  // legs
+  g.fillStyle = C.woodDark;
+  g.fillRect(-8, seatY + 8, 5, 30);
+  g.fillRect(18, seatY + 8, 5, 30);
+  g.restore();
+}
+
+/* ---- the four level-2 prank props ---- */
+function drawPranks2(g, t) {
+  // wobbly chair wedge under the near chair
+  if (PR.chair && (PR.chair.st === 'idle' || PR.chair.st === 'armed')) {
+    g.save(); g.translate(PR.chair.x - 18, FLOOR - 2);
+    g.fillStyle = PR.chair.st === 'armed' ? '#f0c04a' : '#d8b98c';
+    g.strokeStyle = INK; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-6, 0); g.lineTo(8, 0); g.lineTo(2, 7); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+  // salt shaker on the table next to the glass
+  if (PR.tea && (PR.tea.st === 'idle' || PR.tea.st === 'armed')) {
+    const tx = 150;
+    g.fillStyle = PR.tea.st === 'armed' ? '#ffffff' : '#e9e2d2';
+    g.strokeStyle = INK; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(tx + 40, FLOOR - 72, 9, 12, 3); g.fill(); g.stroke();
+    g.fillStyle = '#c9533f';
+    g.beginPath(); g.arc(tx + 44.5, FLOOR - 73, 3, 0, TAU); g.fill();
+  }
+  // bar of soap on the floor
+  if (PR.soap && (PR.soap.st === 'idle' || PR.soap.st === 'armed')) {
+    g.save(); g.translate(PR.soap.x, FLOOR + 4); g.rotate(-.18);
+    g.fillStyle = PR.soap.st === 'armed' ? '#cdeaf2' : '#a8cdd8';
+    g.strokeStyle = INK; g.lineWidth = 2.2;
+    g.beginPath(); g.roundRect(-11, -6, 22, 11, 5); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    g.beginPath(); g.ellipse(-3, -3, 5, 2, -.2, 0, TAU); g.fill();
+    g.restore();
+  }
+  // bucket over the door
+  if (PR.bucket && (PR.bucket.st === 'idle' || PR.bucket.st === 'armed')) {
+    drawBucket(g, PR.bucket.x, FLOOR - L.door.h - 20, 0, 0);
+  }
+}
+
 /* ===== game state & logic ============================================== */
 
 const G = { mode: 'splash', t: 0, hearts: 3, landed: 0, spot: 0, caughtT: 0, panelT: 0, hint: 0, tapGlow: 0, flash: 0 };
@@ -975,44 +1145,72 @@ const N = {
 };
 const KID = { x: 30, dir: 1, tx: 30, st: 'idle', t: 0, setT: 0, target: null, hide: null, pending: null, ph: 0, bob: 0, caught: 0, dance: 0 };
 
-const ACT = {
-  sit: { x: 252, dur: 6.5, dir: -1 },
-  counter: { x: 116, dur: 4.4, dir: 1 },
-  door: { x: 48, dur: 3.4, dir: 1 },
-  sink: { x: 142, dur: 3.2, dir: -1 }
-};
-const PLAN = ['sit', 'counter', 'sit', 'door', 'sink', 'sit', 'counter', 'door', 'sink'];
-
-const PR = {
-  cushion: { id: 'cushion', x: 246, y: 0, st: 'idle', touch: 268 },
-  tap: { id: 'tap', x: 150, y: 0, st: 'idle', touch: 104 },
-  bucket: { id: 'bucket', x: 41, y: 0, st: 'idle', touch: 62 },
-  peel: { id: 'peel', x: 188, y: 0, st: 'idle', touch: 188 }
-};
-const PR_ORDER = ['cushion', 'tap', 'bucket', 'peel'];
-
-const HIDE = [
-  { id: 'door', x: 30, top: FLOOR - 120 },
-  { id: 'counter', x: 100, top: FLOOR - 86 },
-  { id: 'curtain', x: 368, top: FLOOR - 250 }
+const LEVELS = [
+  {
+    id: 'living', label: 'الصالة', speed: 56, hearts: 3, night: false,
+    plan: ['sit', 'counter', 'sit', 'door', 'sink', 'sit', 'counter', 'door', 'sink'],
+    acts: {
+      sit: { x: 252, dur: 6.5, dir: -1 },
+      counter: { x: 116, dur: 4.4, dir: 1 },
+      door: { x: 48, dur: 3.4, dir: 1 },
+      sink: { x: 142, dur: 3.2, dir: -1 }
+    },
+    pranks: [
+      { id: 'cushion', kind: 'cushion', when: 'sit', x: 246, touch: 268 },
+      { id: 'tap', kind: 'tap', when: 'sink', x: 150, touch: 104 },
+      { id: 'bucket', kind: 'bucket', when: 'door', x: 41, touch: 62 },
+      { id: 'peel', kind: 'peel', when: 'walk', x: 188, touch: 188 }
+    ],
+    hides: [{ id: 'door', x: 30 }, { id: 'counter', x: 100 }, { id: 'curtain', x: 368 }]
+  },
+  {
+    id: 'dining', label: 'المطبخ', speed: 62, hearts: 3, night: true,
+    plan: ['eat', 'fridge', 'drink', 'door', 'eat', 'fridge', 'drink', 'eat', 'door'],
+    acts: {
+      eat: { x: 240, dur: 6.0, dir: -1 },
+      fridge: { x: 104, dur: 3.6, dir: -1 },
+      drink: { x: 170, dur: 3.2, dir: 1 },
+      door: { x: 48, dur: 3.4, dir: 1 }
+    },
+    pranks: [
+      { id: 'chair', kind: 'chair', when: 'eat', x: 250, touch: 270 },
+      { id: 'tea', kind: 'tea', when: 'drink', x: 176, touch: 150 },
+      { id: 'soap', kind: 'soap', when: 'walk', x: 212, touch: 212 },
+      { id: 'bucket', kind: 'bucket', when: 'door', x: 41, touch: 62 }
+    ],
+    hides: [{ id: 'door', x: 30 }, { id: 'fridge', x: 104 }, { id: 'cabinet', x: 326 }]
+  }
 ];
 
+let LV = 0;
+let ACT = {}, PLAN = [], PR = {}, PR_ORDER = [], HIDE = [];
+
 const CONE = { half: 0.74, tilt: 0.42, range: 178 };
-const REACT = { cushion: 1.6, tap: 2.0, bucket: 2.6, peel: 2.4 };
+const REACT = { cushion: 1.6, tap: 2.0, bucket: 2.6, peel: 2.4, chair: 2.2, tea: 2.0, soap: 2.2 };
+const HIDE_TOP = { door: 124, counter: 86, curtain: 250, fridge: 118, cabinet: 120, table: 54 };
+
+function hideTop(id) { return FLOOR - (HIDE_TOP[id] || 90); }
+
+function setLevel(i) {
+  LV = i;
+  const d = LEVELS[i];
+  NIGHT.on = !!d.night;
+  N.speed = d.speed;
+  ACT = {};
+  for (const k in d.acts) ACT[k] = { x: d.acts[k].x, dur: d.acts[k].dur, dir: d.acts[k].dir };
+  PLAN = d.plan.slice();
+  PR = {}; PR_ORDER = [];
+  for (const p of d.pranks) {
+    PR[p.id] = { id: p.id, kind: p.kind, when: p.when, x: p.x, touch: p.touch, st: 'idle' };
+    PR_ORDER.push(p.id);
+  }
+  HIDE = d.hides.map(h => ({ id: h.id, x: h.x, top: hideTop(h.id) }));
+  for (const h of HIDE) h.top = hideTop(h.id);
+}
 
 function initPositions() {
-  PR.cushion.x = L.chair.x + 30;
-  PR.tap.x = L.sinkX + 18;
-  PR.bucket.x = L.door.x + L.door.w * 0.5;
-  PR.peel.x = 188; PR.peel.touch = 188;
-  HIDE[0].top = FLOOR - L.door.h;
-  HIDE[1].top = FLOOR - 86;
-  HIDE[2].top = FLOOR - 250;
-  ACT.sit.x = L.chair.x + 36;
-  ACT.door.x = L.door.x + 34;
-  ACT.counter.x = L.counter.x + 40;
-  ACT.sink.x = L.sinkX + 10;
-  if (G.mode === 'splash') { N.x = ACT.sit.x; KID.x = 26; }
+  for (const h of HIDE) h.top = hideTop(h.id);
+  if (G.mode === 'splash') { N.x = ACT[PLAN[0]].x; KID.x = 26; }
 }
 
 /* ---------- pranks ---------- */
@@ -1027,16 +1225,19 @@ function firePrank(id) {
   if (p.st !== 'armed') return;
   p.st = 'done';
   G.landed++;
-  N.react = id;
-  N.st = 'react'; N.t = 0; N.dur = REACT[id];
-  const px = id === 'peel' ? N.x : p.x;
-  const py = id === 'cushion' ? L.chair.seat - 10 : FLOOR - 30;
-  if (id === 'cushion') { A.play('squeak', .8); A.play('boing', .45, 1.1); }
-  if (id === 'tap') { A.play('splash', .8); A.play('giggle', .25, 1.3); }
-  if (id === 'bucket') { A.play('thud', .7); A.play('splash', .75, .9); }
-  if (id === 'peel') { A.play('land', .7); A.play('boing', .5, .8); }
+  N.react = p.kind;
+  N.st = 'react'; N.t = 0; N.dur = REACT[p.kind] || 2;
+  const px = (p.when === 'walk') ? N.x : p.x;
+  const py = (p.kind === 'cushion') ? L.chair.seat - 10 : FLOOR - 30;
+  const k = p.kind;
+  if (k === 'cushion') { A.play('squeak', .8); A.play('boing', .45, 1.1); }
+  else if (k === 'tap') { A.play('splash', .8); A.play('giggle', .25, 1.3); }
+  else if (k === 'bucket') { A.play('thud', .7); A.play('splash', .75, .9); }
+  else if (k === 'peel' || k === 'soap') { A.play('land', .7); A.play('boing', .5, .8); }
+  else if (k === 'chair') { A.play('thud', .8); A.play('land', .6, .9); }
+  else if (k === 'tea') { A.play('splash', .7, 1.35); A.play('giggle', .3, 1.2); }
   burst(px, py, 14, { col: '#fff0c0', kind: 'star', sp0: 60, sp1: 170, g: 200, r0: 2, r1: 5 });
-  if (id === 'tap' || id === 'bucket') {
+  if (k === 'tap' || k === 'bucket' || k === 'tea') {
     for (let i = 0; i < 16; i++) {
       spawnP(px + rnd(-8, 8), py - 20, {
         vx: rnd(-90, 90), vy: rnd(-230, -90), g: 700, max: rnd(.6, 1.1),
@@ -1061,9 +1262,10 @@ function beginActivity(a) {
   N.act = a; N.st = a; N.t = 0;
   N.dur = ACT[a].dur * rnd(.9, 1.15);
   N.dir = ACT[a].dir;
-  if (a === 'sit' && PR.cushion.st === 'armed') firePrank('cushion');
-  else if (a === 'sink' && PR.tap.st === 'armed') firePrank('tap');
-  else if (a === 'door' && PR.bucket.st === 'armed') firePrank('bucket');
+  for (const id of PR_ORDER) {
+    const p = PR[id];
+    if (p.st === 'armed' && p.when === a) { firePrank(id); break; }
+  }
 }
 
 function updateNb(dt) {
@@ -1077,7 +1279,12 @@ function updateNb(dt) {
       N.dir = sign(d);
       N.ph += dt * 7;
     }
-    if (PR.peel.st === 'armed' && Math.abs(N.x - PR.peel.x) < 9 && N.st === 'walk') firePrank('peel');
+    if (N.st === 'walk') {
+      for (const id of PR_ORDER) {
+        const p = PR[id];
+        if (p.st === 'armed' && p.when === 'walk' && Math.abs(N.x - p.x) < 9) { firePrank(id); break; }
+      }
+    }
   } else if (N.st === 'react') {
     if (N.t >= N.dur) {
       N.st = 'look'; N.t = 0; N.dur = 1.7 + 0.4 * G.landed; N.lookN = 0;
@@ -1239,9 +1446,10 @@ function updateWin(dt) {
 }
 
 function restart() {
-  G.mode = 'play'; G.hearts = 3; G.landed = 0; G.spot = 0; G.panelT = 0; G.caughtT = 0;
+  G.mode = 'play'; G.hearts = LEVELS[LV].hearts; G.landed = 0; G.spot = 0; G.panelT = 0; G.caughtT = 0;
   for (const k of PR_ORDER) PR[k].st = 'idle';
-  N.x = ACT.door.x; N.dir = 1; N.st = 'walk'; N.act = 'sit'; N.tx = ACT.sit.x; N.t = 0;
+  const first = PLAN[0];
+  N.x = ACT.door.x; N.dir = 1; N.st = 'walk'; N.act = first; N.tx = ACT[first].x; N.t = 0;
   N.plan = 1; N.alpha = 1; N.react = null; N.ph = 0;
   KID.x = HIDE[2].x; KID.st = 'hidden'; KID.tx = HIDE[2].x; KID.bob = 0;
   KID.hide = HIDE[2]; KID.pending = null; KID.dir = -1;
@@ -1250,32 +1458,41 @@ function restart() {
 function startGame() {
   G.mode = 'play'; G.t = 0;
   A.unlock();
+  setLevel(0);
   restart();
   G.hint = 9;
 }
 
+function nextLevel() {
+  if (LV + 1 < LEVELS.length) setLevel(LV + 1); else setLevel(0);
+  restart();
+  G.hint = 6;
+}
+
 /* ---------- input ---------- */
+const HIT = {
+  cushion: [34, 34, 96], tap: [30, 60, 130], bucket: [34, 100, 180], peel: [34, 0, 40],
+  chair: [34, 30, 100], tea: [30, 50, 110], soap: [34, 0, 40]
+};
 function hitPrank(p, x, y) {
   if (p.st !== 'idle') return false;
+  const h = HIT[p.kind] || [32, 20, 110];
   const dy = FLOOR - y;
-  if (p.id === 'cushion') return Math.abs(x - p.x) < 34 && dy > 34 && dy < 96;
-  if (p.id === 'tap') return Math.abs(x - p.x) < 30 && dy > 60 && dy < 130;
-  if (p.id === 'bucket') return Math.abs(x - p.x) < 34 && dy > 100 && dy < 180;
-  if (p.id === 'peel') return Math.abs(x - p.x) < 34 && dy < 40;
-  return false;
+  return Math.abs(x - p.x) < h[0] && dy > h[1] && dy < h[2];
 }
 function hitHide(h, x, y) {
   const dy = FLOOR - y;
-  if (h.id === 'door') return Math.abs(x - h.x) < 26 && dy > 20 && dy < 120;
-  if (h.id === 'counter') return Math.abs(x - h.x) < 30 && dy > 10 && dy < 80;
-  if (h.id === 'curtain') return Math.abs(x - h.x) < 26 && dy > 20 && dy < 210;
-  return false;
+  return Math.abs(x - h.x) < 30 && dy > 10 && dy < (FLOOR - h.top) + 40;
 }
 
 function onTap(x, y) {
   if (G.mode === 'splash') { startGame(); return; }
-  if (G.mode === 'over' || G.mode === 'win') {
-    if (G.panelT > .9) { if (G.mode === 'win') { G.mode = 'play'; restart(); } else restart(); }
+  if (G.mode === 'over') {
+    if (G.panelT > .9) { setLevel(0); restart(); }
+    return;
+  }
+  if (G.mode === 'win') {
+    if (G.panelT > .9) nextLevel();
     return;
   }
   if (G.mode !== 'play') return;
@@ -1305,10 +1522,10 @@ function nbPose(t) {
     P.ka = Math.max(0, -Math.sin(ph)) * .55; P.kb = Math.max(0, Math.sin(ph)) * .55;
     P.aa = -Math.sin(ph) * .5; P.fa = Math.sin(ph) * .5;
     P.bob = -Math.abs(Math.sin(ph)) * 2.2;
-  } else if (s === 'sit') {
+  } else if (s === 'sit' || s === 'eat') {
     P.hipY = -27; P.shY = -62; P.la = 1.42; P.ka = -1.40; P.ra = 1.24; P.kb = -1.22;
     P.aa = 1.05; P.ab = .55; P.fa = 1.2; P.fb = .5; P.lean = -.04;
-    F.eyes = 'closed'; F.mouth = 'flat'; hand2 = true;
+    F.eyes = s === 'sit' ? 'closed' : 'open'; F.mouth = 'flat'; hand2 = s === 'sit';
   } else if (s === 'counter') {
     P.lean = .07; P.aa = .3; P.ab = .1;
     const ph = Math.sin(N.t * 3.2);
@@ -1437,6 +1654,7 @@ function drawKid(g, t) {
 
 /* ---------- pranks ---------- */
 function drawPranks(g, t) {
+  if (LV === 1) { drawPranks2(g, t); return; }
   // bucket above the door
   if (PR.bucket.st === 'idle' || PR.bucket.st === 'armed') {
     drawBucket(g, PR.bucket.x, FLOOR - L.door.h - 20, 0, 0);
@@ -1596,13 +1814,14 @@ function drawPanels(g, t) {
       g.globalAlpha = a;
       const cy = H * .285;
       text(g, 'مبروك', W / 2, cy, Math.min(70, W * .21), '#ffe6b4', '#2a1f19');
+      text(g, LV + 1 < LEVELS.length ? 'اللي بعده' : 'خلصت', W / 2, cy + 96, 20, 'rgba(255,230,180,.9)', '#2a1f19');
       for (let i = 0; i < 3; i++) {
         const sx = W / 2 + (i - 1) * 34, sy = cy + 52;
         g.fillStyle = i < G.hearts ? '#ffc857' : 'rgba(255,230,180,.25)';
         g.strokeStyle = INK; g.lineWidth = 2.5;
         star(g, sx, sy, 13, 6, 5); g.fill(); g.stroke();
       }
-      roundBtn(g, W / 2, H * .60, 40, '#ffc857', 'again');
+      roundBtn(g, W / 2, H * .60, 40, '#ffc857', LV + 1 < LEVELS.length ? 'play' : 'again');
       g.globalAlpha = 1;
     }
   }
@@ -1636,25 +1855,34 @@ function doorOpenAmount() {
 function render(t) {
   ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
   ctx.drawImage(backCv, 0, 0, W, H);
+  if (NIGHT.on) drawNight(ctx, t);
   drawLamp(ctx, t);
   drawUpper(ctx);
   drawRug(ctx);
   const doa = doorOpenAmount();
   drawDoor(ctx, doa);
-  drawCounter(ctx);
-  drawChair(ctx, PR.cushion.st !== 'done');
-  drawTable(ctx);
-  drawCurtain(ctx, t);
+  if (LV === 0) {
+    drawCounter(ctx);
+    drawChair(ctx, PR.cushion.st !== 'done');
+    drawTable(ctx);
+    drawCurtain(ctx, t);
+  } else {
+    drawFridge(ctx);
+    drawCabinet(ctx);
+    drawDining(ctx, 0);
+  }
   drawPranks(ctx, t);
   drawNeighbour(ctx, t);
   drawKid(ctx, t);
   if (KID.st === 'hidden' && KID.hide) {
-    if (KID.hide.id === 'curtain') drawCurtain(ctx, t);
-    if (KID.hide.id === 'counter') drawCounter(ctx);
-    if (KID.hide.id === 'door') drawDoor(ctx, doa);
-    // peeking eyes
-    const top = KID.hide.id === 'curtain' ? FLOOR - 132 : (KID.hide.id === 'counter' ? L.counter.top - 6 : FLOOR - 104);
-    g2eyes(ctx, KID.x, top, t);
+    const id = KID.hide.id;
+    if (id === 'curtain') drawCurtain(ctx, t);
+    else if (id === 'counter') drawCounter(ctx);
+    else if (id === 'door') drawDoor(ctx, doa);
+    else if (id === 'fridge') drawFridge(ctx);
+    else if (id === 'cabinet') drawCabinet(ctx);
+    const eyeTop = { door: FLOOR - 104, counter: FLOOR - 92, curtain: FLOOR - 132, fridge: FLOOR - 112, cabinet: FLOOR - 112 };
+    g2eyes(ctx, KID.x, eyeTop[id] || (KID.hide.top + 8), t);
   }
   drawCone(ctx);
   drawRipples(ctx);
@@ -1676,8 +1904,10 @@ function drawRipples(g) {
 
 function drawHintRing(g, t) {
   if (G.hint <= 0 || G.mode !== 'play') return;
-  const x = G.hint > 4 ? KID.x : PR.cushion.x;
-  const y = G.hint > 4 ? FLOOR - 62 : L.chair.seat - 6;
+  const p0 = PR[PR_ORDER[0]];
+  if (!p0 || p0.st !== 'idle') return;
+  const x = G.hint > 4 ? KID.x : p0.x;
+  const y = G.hint > 4 ? FLOOR - 62 : (p0.kind === 'cushion' ? L.chair.seat - 6 : FLOOR - 40);
   const k = (t * .9) % 1;
   g.globalAlpha = (1 - k) * .85;
   g.strokeStyle = '#ffe6a8'; g.lineWidth = 3;
@@ -1725,6 +1955,8 @@ window.__sim = sec => { const n = Math.round(sec * 60); for (let i = 0; i < n; i
 window.__arm = id => { armPrank(PR[id]); return window.__state(); };
 window.__force = id => { PR[id].st = 'armed'; firePrank(id); return window.__state(); };
 window.__caught = () => { startCaught(); return window.__state(); };
+window.__level = n => { setLevel(n); restart(); return window.__state(); };
+window.__dbg = () => ({ lv: LV, plan: PLAN, acts: ACT, hides: HIDE, pr: PR_ORDER, n: { x: N.x, tx: N.tx, st: N.st, act: N.act, plan: N.plan }, k: { x: KID.x, st: KID.st } });
 window.__safe = () => {
   const out = {};
   for (const a in ACT) {
@@ -1777,6 +2009,7 @@ if (diag) dbgEl.style.display = 'block';
 function boot() {
   A.init();
   resize();
+  setLevel(0);
   initPositions();
   requestAnimationFrame(frame);
   setInterval(() => {
