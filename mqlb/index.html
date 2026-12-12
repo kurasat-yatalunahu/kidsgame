@@ -1725,6 +1725,16 @@ window.__sim = sec => { const n = Math.round(sec * 60); for (let i = 0; i < n; i
 window.__arm = id => { armPrank(PR[id]); return window.__state(); };
 window.__force = id => { PR[id].st = 'armed'; firePrank(id); return window.__state(); };
 window.__caught = () => { startCaught(); return window.__state(); };
+window.__safe = () => {
+  const out = {};
+  for (const a in ACT) {
+    N.x = ACT[a].x; N.dir = ACT[a].dir;
+    const r = {};
+    for (const id of PR_ORDER) { KID.st = 'idle'; KID.x = PR[id].touch; r[id] = seesKid() ? 'seen' : 'SAFE'; }
+    out[a] = r;
+  }
+  return out;
+};
 window.__hide = () => { KID.x = HIDE[2].x; KID.st = 'hidden'; KID.hide = HIDE[2]; return window.__state(); };
 
 /* ---------- input & boot ---------- */
