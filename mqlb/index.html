@@ -1232,12 +1232,12 @@ function firePrank(id) {
   const k = p.kind;
   if (k === 'cushion') { A.play('squeak', .8); A.play('boing', .45, 1.1); }
   else if (k === 'tap') { A.play('splash', .8); A.play('giggle', .25, 1.3); }
-  else if (k === 'bucket') { A.play('thud', .7); A.play('splash', .75, .9); }
-  else if (k === 'peel' || k === 'soap') { A.play('land', .7); A.play('boing', .5, .8); }
-  else if (k === 'chair') { A.play('thud', .8); A.play('land', .6, .9); }
+  else if (k === 'bucket') { A.play('thud', .6); A.play('bell', .55, 1.25); }
+  else if (k === 'peel' || k === 'soap') { A.play('swoosh', .55, 1.1); A.play('boing', .5, 1.25); A.play('note5', .3, 1.4); }
+  else if (k === 'chair') { A.play('squeak', .9, .9); A.play('boing', .5, 1.1); }
   else if (k === 'tea') { A.play('splash', .7, 1.35); A.play('giggle', .3, 1.2); }
   burst(px, py, 14, { col: '#fff0c0', kind: 'star', sp0: 60, sp1: 170, g: 200, r0: 2, r1: 5 });
-  if (k === 'tap' || k === 'bucket' || k === 'tea') {
+  if (k === 'tap' || k === 'tea') {
     for (let i = 0; i < 16; i++) {
       spawnP(px + rnd(-8, 8), py - 20, {
         vx: rnd(-90, 90), vy: rnd(-230, -90), g: 700, max: rnd(.6, 1.1),
@@ -1286,6 +1286,7 @@ function updateNb(dt) {
       }
     }
   } else if (N.st === 'react') {
+    if ((N.react === 'peel' || N.react === 'soap') && N.t < .45) N.x += N.dir * 34 * dt;
     if (!N.fx && N.t > .33) { N.fx = 1; reactFx(N); }
     if (N.t >= N.dur) {
       N.st = 'look'; N.t = 0; N.dur = 1.7 + 0.4 * G.landed; N.lookN = 0;
@@ -1324,10 +1325,17 @@ function reactFx() {
       });
     }
   } else if (N.react === 'chair') {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       spawnP(N.x + rnd(-16, 16), FLOOR - 6, {
-        vx: rnd(-70, 70), vy: rnd(-60, -10), g: 260, max: rnd(.4, .8),
-        r0: rnd(3, 7), col: 'rgba(210,190,160,.9)', kind: 'puff'
+        vx: rnd(-60, 60), vy: rnd(-50, -10), g: 260, max: rnd(.4, .8),
+        r0: rnd(3, 6), col: 'rgba(210,190,160,.9)', kind: 'puff'
+      });
+    }
+  } else if (N.react === 'bucket') {
+    for (let i = 0; i < 8; i++) {
+      spawnP((PR.bucket ? PR.bucket.x : 60) + 34 + rnd(-10, 10), FLOOR - 4, {
+        vx: rnd(-50, 50), vy: rnd(-40, -8), g: 220, max: rnd(.35, .7),
+        r0: rnd(2.5, 5), col: 'rgba(215,200,175,.85)', kind: 'puff'
       });
     }
   }
@@ -1572,19 +1580,26 @@ function nbPose(t) {
       P.bob = -j * 6;
       F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
     } else if (N.react === 'bucket') {
-      const j = Math.sin(clamp(k / .35, 0, 1) * Math.PI);
-      P.aa = 1.9 + Math.sin(N.t * 9) * .25; P.fa = 1.9 - Math.sin(N.t * 9) * .25;
-      P.ab = -.9; P.fb = -.9; P.lean = Math.sin(N.t * 5) * .12;
-      P.la = Math.sin(N.t * 8) * .25; P.ra = -Math.sin(N.t * 8) * .25;
-      F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
+      const j = Math.sin(clamp(k / .3, 0, 1) * Math.PI);
+      P.lean = -.14 * j; P.aa = 1.0 * j + .16; P.fa = 1.1 * j + .1;
+      P.ab = -.4 * j; P.fb = -.35 * j;
+      if (k > .4) {
+        P.lean = .12; P.headTilt = 4.2; P.aa = .45; P.fa = .55; P.ab = .1; P.fb = .1;
+        F.brow = 'flat'; F.mouth = 'flat';
+      } else { F.brow = 'up'; F.mouth = 'open'; }
+      F.eyes = 'wide';
     } else if (N.react === 'chair') {
       const k = N.t / N.dur;
-      const tip = clamp(k / .32, 0, 1);
-      const back = 1 - clamp((k - .78) / .22, 0, 1);
-      rot = -1.18 * tip * back;
-      P.aa = 2.1; P.fa = 2.3; P.ab = -.7; P.fb = -.5;
-      P.la = 1.0 * tip; P.ra = .75 * tip; P.ka = -.45; P.kb = -.6;
-      F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
+      const bnc = Math.sin(clamp(k / .45, 0, 1) * Math.PI);
+      P.hipY = -46;
+      P.bob = -bnc * 26;
+      P.la = .22 * bnc; P.ra = -.22 * bnc; P.ka = .45 * bnc; P.kb = .35 * bnc;
+      P.aa = 1.45 * bnc + .16; P.fa = 1.55 * bnc + .1;
+      P.ab = -.5 * bnc; P.fb = -.4 * bnc;
+      P.lean = -.09 * bnc;
+      if (k > .55) { P.lean = .04; P.headTilt = 2.4; P.aa = .55; P.fa = .7; P.ab = .1; P.fb = .1; F.brow = 'flat'; F.mouth = 'flat'; }
+      else { F.brow = 'up'; F.mouth = 'open'; }
+      F.eyes = 'wide';
     } else if (N.react === 'tea') {
       const k = N.t / N.dur;
       const j = Math.sin(clamp(k / .3, 0, 1) * Math.PI);
@@ -1594,13 +1609,21 @@ function nbPose(t) {
       P.headTilt = -3.2 * j;
       if (k > .62) { P.lean = .05; P.fa = 2.05; P.fb = -1.7; P.aa = .3; P.ab = -.2; P.headTilt = 0; }
       F.eyes = 'wide'; F.mouth = k > .62 ? 'flat' : 'open'; F.brow = k > .62 ? 'flat' : 'up';
-    } else if (N.react === 'peel') {
-      const up = clamp(k / .18, 0, 1), dn = clamp((k - .45) / .2, 0, 1);
-      rot = -1.45 * up * (1 - dn);
-      P.aa = 2.4; P.fa = 2.4; P.ab = -.6; P.fb = -.6;
-      P.la = .9; P.ra = .5; P.ka = .3; P.kb = .4;
-      P.bob = -Math.sin(clamp(k / .45, 0, 1) * Math.PI) * 14;
-      F.eyes = 'wide'; F.mouth = 'open'; F.brow = 'up';
+    } else if (N.react === 'peel' || N.react === 'soap') {
+      const slide = clamp(k / .16, 0, 1) * (1 - clamp((k - .58) / .22, 0, 1));
+      P.lean = -.2 * slide;
+      P.la = .62 * slide; P.ra = -.3 * slide; P.ka = -.18; P.kb = .26;
+      P.aa = 1.55 * slide + .16; P.fa = 1.75 * slide + .1;
+      P.ab = -.45 * slide; P.fb = -.35 * slide;
+      P.headTilt = -2.2 * slide;
+      const d = clamp((k - .42) / .3, 0, 1) * (1 - clamp((k - .86) / .14, 0, 1));
+      P.lean += Math.sin(N.t * 15) * .1 * d;
+      P.aa += Math.sin(N.t * 15) * .55 * d;
+      P.fa -= Math.sin(N.t * 15) * .55 * d;
+      P.la += Math.sin(N.t * 15) * .18 * d;
+      P.ra -= Math.sin(N.t * 15) * .18 * d;
+      if (k > .86) { P.lean = .05; P.headTilt = 1.5; P.aa = .4; P.fa = .5; P.brow = 'flat'; }
+      F.eyes = 'wide'; F.mouth = 'open'; F.brow = k > .86 ? 'flat' : 'up';
     }
   } else if (s === 'defeat') {
     const j = Math.sin(clamp(N.t / .35, 0, 1) * Math.PI);
@@ -1633,9 +1656,13 @@ function drawNeighbour(g, t) {
     g.fillRect(-11, -9.5, 20, 1.6); g.fillRect(-11, -6, 14, 1.6);
     g.restore();
   }
-  // bucket stuck on his head
-  if (N.st === 'react' && N.react === 'bucket' && N.t > .18) {
-    drawBucket(g, N.x + N.dir * 3, FLOOR - 150 - Math.sin(N.t * 3) * 2, 0, 1);
+  // the bucket misses him and clangs on the floor beside the door
+  if (N.st === 'react' && N.react === 'bucket') {
+    const k = clamp(N.t / .3, 0, 1);
+    const bx = (PR.bucket ? PR.bucket.x : L.door.x + 27) + 34;
+    const by = lerp(FLOOR - L.door.h - 20, FLOOR - 17, k * k);
+    const wob = k >= 1 ? Math.sin((N.t - .3) * 18) * .12 * Math.max(0, 1 - (N.t - .3) * 2) : 0;
+    drawBucket(g, bx, by, wob, 0);
   }
   g.globalAlpha = 1;
 }
