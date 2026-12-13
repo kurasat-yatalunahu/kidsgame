@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>3D test</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1410;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head><body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+window.__errs=[];
+try{
+var W = window.innerWidth, H = window.innerHeight;
+
+var renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color('#4a382a');
+scene.fog = new THREE.Fog('#2a2018', 9, 16);
+
+var camera = new THREE.PerspectiveCamera(36, W/H, 0.1, 60);
+camera.position.set(2.88, 2.12, 5.75);
+camera.lookAt(0.00, 1.06, 0.45);
+
+// ---------- toon ----------
+var grad = (function(){
+  var d = new Uint8Array([70, 145, 235]);
+  var t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+function toon(hex, opts){
+  var m = new THREE.MeshToonMaterial({color:new THREE.Color(hex), gradientMap:grad});
+  if(opts && opts.flat) m.flatShading = true;
+  return m;
+}
+var OUT = new THREE.MeshBasicMaterial({color:0x17100a, side:THREE.BackSide});
+
+function part(geo, hex, x, y, z, opt){
+  opt = opt || {};
+  var mesh = new THREE.Mesh(geo, toon(hex));
+  mesh.position.set(x||0, y||0, z||0);
+  if(opt.rx) mesh.rotation.x = opt.rx;
+  if(opt.ry) mesh.rotation.y = opt.ry;
+  if(opt.rz) mesh.rotation.z = opt.rz;
+  if(opt.sx||opt.sy||opt.sz) mesh.scale.set(opt.sx||1, opt.sy||1, opt.sz||1);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  var k = opt.out === undefined ? 0.045 : opt.out;
+  if(k > 0){
+    var o = new THREE.Mesh(geo, OUT);
+    o.scale.setScalar(1 + k);
+    mesh.add(o);
+  }
+  return mesh;
+}
+function addTo(parent, mesh){ parent.add(mesh); return mesh; }
+
+// ---------- textures ----------
+function woodTex(){
+  var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  var g = c.getContext('2d');
+  g.fillStyle = '#b07a45'; g.fillRect(0,0,256,256);
+  for(var i=0;i<4;i++){
+    g.fillStyle = i%2 ? '#a86f3c' : '#b8804a';
+    g.fillRect(0, i*64, 256, 62);
+    g.fillStyle = 'rgba(90,52,20,0.45)';
+    g.fillRect(0, i*64+62, 256, 3);
+    for(var j=0;j<26;j++){
+      g.fillStyle = 'rgba(120,74,32,'+(0.05+Math.random()*0.10)+')';
+      g.fillRect(Math.random()*256, i*64+Math.random()*60, 40+Math.random()*90, 2);
+    }
+  }
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3,3);
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+function wallTex(){
+  var c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  var g = c.getContext('2d');
+  g.fillStyle = '#efd9b4'; g.fillRect(0,0,128,128);
+  for(var i=0;i<6;i++){
+    g.fillStyle = 'rgba(180,140,90,0.16)';
+    g.fillRect(i*22, 0, 9, 128);
+  }
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4,2);
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+
+var MAT = {
+  floor: new THREE.MeshToonMaterial({color:0xffffff, map:woodTex(), gradientMap:grad}),
+  wall: new THREE.MeshToonMaterial({color:0xffffff, map:wallTex(), gradientMap:grad}),
+  trim: toon('#e2c79b'),
+  dark: toon('#7a4a2a'),
+  door: toon('#a86a3c'),
+  metal: toon('#c8c2b4'),
+  cloth: toon('#8f5a4a'),
+  leaf: toon('#4d7a4a')
+};
+
+// ---------- room ----------
+var ROOM = {w:4.4, d:3.6, h:2.7};
+var floor = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w, 0.1, ROOM.d), MAT.floor);
+floor.position.set(0, -0.05, 0);
+floor.receiveShadow = true;
+scene.add(floor);
+var groundMat = MAT.floor.clone(); groundMat.map = MAT.floor.map.clone(); groundMat.map.needsUpdate = true; groundMat.map.repeat.set(9, 9);
+var ground = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), groundMat);
+ground.rotation.x = -Math.PI/2; ground.position.set(0, 0, 0); ground.receiveShadow = true; scene.add(ground);
+
+function wall(w, h, x, y, z, ry){
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), MAT.wall);
+  m.position.set(x, y, z);
+  m.rotation.y = ry || 0;
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+wall(ROOM.w, ROOM.h, 0, ROOM.h/2, -ROOM.d/2);
+wall(ROOM.d, ROOM.h, -ROOM.w/2, ROOM.h/2, 0, Math.PI/2);
+wall(ROOM.d, ROOM.h, ROOM.w/2, ROOM.h/2, 0, Math.PI/2);
+
+// skirting + cornice
+function trim(len, x, z, ry){
+  var s = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, 0.05), MAT.trim);
+  s.position.set(x, 0.06, z); s.rotation.y = ry||0; s.receiveShadow = true; scene.add(s);
+  var c2 = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.06), MAT.trim);
+  c2.position.set(x, ROOM.h-0.04, z); c2.rotation.y = ry||0; scene.add(c2);
+}
+trim(ROOM.w, 0, -ROOM.d/2+0.06, 0);
+trim(ROOM.d, -ROOM.w/2+0.06, 0, Math.PI/2);
+trim(ROOM.d, ROOM.w/2-0.06, 0, Math.PI/2);
+
+var ceil = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w, 0.08, ROOM.d), new THREE.MeshToonMaterial({color:0xf3e3c4, gradientMap:grad}));
+ceil.position.set(0, ROOM.h, 0);
+ceil.rotation.x = Math.PI;
+scene.add(ceil);
+var ceilBig = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshToonMaterial({color:0xf0dfc0, gradientMap:grad}));
+ceilBig.rotation.x = Math.PI/2; ceilBig.position.set(0, ROOM.h, 0); scene.add(ceilBig);
+
+// door
+var door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.05, 0.06), MAT.door);
+door.position.set(-1.15, 1.025, -ROOM.d/2+0.05);
+door.castShadow = true; door.receiveShadow = true; scene.add(door);
+var knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), MAT.metal);
+knob.position.set(-0.78, 1.02, -ROOM.d/2+0.11); scene.add(knob);
+
+// window on the left wall
+var win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.3, 1.05), new THREE.MeshBasicMaterial({color:0xfff6dc}));
+win.position.set(-ROOM.w/2+0.05, 1.65, -0.35); scene.add(win);
+var wf = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.42, 1.17), MAT.trim);
+wf.position.set(-ROOM.w/2+0.03, 1.65, -0.35); scene.add(wf);
+
+// counter along the back wall
+function boxMesh(w,h,d,mat,x,y,z,ry){
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); if(ry) m.rotation.y=ry;
+  m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+}
+boxMesh(1.45, 0.86, 0.6, toon('#cbb08a'), 1.15, 0.43, -ROOM.d/2+0.34);
+boxMesh(1.52, 0.07, 0.66, toon('#8a6a48'), 1.15, 0.89, -ROOM.d/2+0.34);
+boxMesh(0.62, 0.30, 0.30, toon('#9aa0a0'), 0.95, 0.82, -ROOM.d/2+0.36); // sink
+// wall cabinet
+boxMesh(1.2, 0.62, 0.34, toon('#c2a67e'), 1.2, 1.78, -ROOM.d/2+0.2);
+
+// armchair
+function armchair(x, z, ry){
+  var g = new THREE.Group();
+  var seat = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.22, 0.72), toon('#9a5f4a'));
+  seat.position.set(0, 0.40, 0); g.add(seat);
+  var back = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.62, 0.18), toon('#8a5340'));
+  back.position.set(0, 0.72, -0.28); g.add(back);
+  var aL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.30, 0.72), toon('#8a5340'));
+  aL.position.set(-0.31, 0.56, 0); g.add(aL);
+  var aR = aL.clone(); aR.position.x = 0.31; g.add(aR);
+  for(var i=0;i<4;i++){
+    var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.28,6), MAT.dark);
+    leg.position.set(i<2?-0.3:0.3, 0.14, i%2?-0.28:0.28); g.add(leg);
+  }
+  g.position.set(x, 0, z); g.rotation.y = ry||0;
+  g.traverse(function(o){ if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(g);
+}
+armchair(1.45, 0.25, -0.35);
+
+// rug
+var rug = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.02, 24), toon('#a8503f'));
+rug.position.set(-0.15, 0.012, 0.75); rug.receiveShadow = true; scene.add(rug);
+var rug2 = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.024, 24), toon('#c47a52'));
+rug2.position.set(-0.15, 0.016, 0.75); rug2.receiveShadow = true; scene.add(rug2);
+
+// plant
+(function(){
+  var pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.12,0.26,10), toon('#9a5a34'));
+  pot.position.set(-1.85, 0.13, 0.9); pot.castShadow = true; scene.add(pot);
+  for(var i=0;i<5;i++){
+    var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), MAT.leaf);
+    leaf.scale.set(0.5, 1.5, 0.5);
+    leaf.position.set(-1.85 + (Math.random()-0.5)*0.18, 0.52 + i*0.10, 0.9 + (Math.random()-0.5)*0.18);
+    leaf.rotation.z = (Math.random()-0.5)*0.5;
+    leaf.castShadow = true; scene.add(leaf);
+  }
+})();
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xfff0d2, 0x6b4a2c, 0.26));
+var sun = new THREE.DirectionalLight(0xffe0a8, 0.82);
+sun.position.set(-3.2, 3.6, 2.4);
+sun.target.position.set(0.2, 0.8, 0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -3.6; sun.shadow.camera.right = 3.6;
+sun.shadow.camera.top = 3.2; sun.shadow.camera.bottom = -1.2;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 12;
+sun.shadow.bias = -0.0018;
+scene.add(sun); scene.add(sun.target);
+var fill = new THREE.DirectionalLight(0xbfd4ff, 0.10);
+fill.position.set(2.5, 2.0, 2.0);
+scene.add(fill);
+
+// ---------- characters ----------
+function makeMan(){
+  var g = new THREE.Group();
+  var SKIN='#e0a97c', SKIN_D='#cf9066', SHIRT='#1d6f66', PANT='#4b3726', SHOE='#2b1a10', HAIR='#cfc6b8', MOUST='#4a3626';
+  [[-0.105],[0.105]].forEach(function(sx){
+    g.add(part(new THREE.CapsuleGeometry(0.088, 0.50, 4, 10), PANT, sx[0], 0.40, 0));
+    g.add(part(new THREE.BoxGeometry(0.18, 0.11, 0.30), SHOE, sx[0], 0.055, 0.05, {out:0.04}));
+  });
+  g.add(part(new THREE.SphereGeometry(0.175, 14, 12), PANT, 0, 0.80, 0, {sy:0.78, out:0.03}));
+  g.add(part(new THREE.CapsuleGeometry(0.185, 0.26, 4, 14), SHIRT, 0, 1.14, 0, {sz:0.86, out:0.035}));
+  g.add(part(new THREE.SphereGeometry(0.200, 16, 14), SHIRT, 0, 0.99, 0.035, {sy:0.74, sz:0.95, out:0.03}));
+  [[-1],[1]].forEach(function(sd){
+    var s = sd[0];
+    g.add(part(new THREE.SphereGeometry(0.078, 10, 8), SHIRT, 0.152*s, 1.40, 0, {out:0.04}));
+    g.add(part(new THREE.CapsuleGeometry(0.056, 0.34, 4, 10), SHIRT, 0.222*s, 1.15, 0.01, {rz:-0.10*s, out:0.04}));
+    g.add(part(new THREE.SphereGeometry(0.068, 12, 10), SKIN, 0.258*s, 0.90, 0.03, {out:0.04}));
+  });
+  g.add(part(new THREE.CylinderGeometry(0.055, 0.062, 0.10, 10), SKIN_D, 0, 1.46, 0, {out:0.02}));
+  g.add(part(new THREE.SphereGeometry(0.175, 20, 18), SKIN, 0, 1.65, 0.005, {sy:1.03, sz:0.95, out:0.025}));
+  g.add(part(new THREE.SphereGeometry(0.050, 8, 8), SKIN_D, -0.168, 1.63, 0, {out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.050, 8, 8), SKIN_D, 0.168, 1.63, 0, {out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.062, 14, 12), SKIN, 0, 1.615, 0.165, {sz:1.1, out:0.03}));
+  [[-0.062],[0.062]].forEach(function(sd){
+    var s = sd[0];
+    g.add(part(new THREE.SphereGeometry(0.036, 10, 8), '#fdf6e8', s, 1.685, 0.148, {out:0.02}));
+    g.add(part(new THREE.SphereGeometry(0.019, 8, 8), '#241a12', s, 1.685, 0.178, {out:0.02}));
+  });
+  g.add(part(new THREE.BoxGeometry(0.085, 0.024, 0.032), HAIR, -0.062, 1.735, 0.152, {rz:0.10, out:0.02}));
+  g.add(part(new THREE.BoxGeometry(0.085, 0.024, 0.032), HAIR, 0.062, 1.735, 0.152, {rz:-0.10, out:0.02}));
+  g.add(part(new THREE.BoxGeometry(0.155, 0.042, 0.05), MOUST, 0, 1.578, 0.158, {out:0.03}));
+  g.add(part(new THREE.BoxGeometry(0.055, 0.030, 0.045), MOUST, -0.088, 1.588, 0.150, {rz:0.35, out:0.03}));
+  g.add(part(new THREE.BoxGeometry(0.055, 0.030, 0.045), MOUST, 0.088, 1.588, 0.150, {rz:-0.35, out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.178, 16, 14), HAIR, 0, 1.695, -0.020, {sy:0.56, out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.165, 14, 12), HAIR, 0, 1.630, -0.085, {sy:0.72, sz:0.55, out:0.03}));
+  g.scale.setScalar(0.94);
+  return g;
+}
+
+function makeKid(){
+  var g = new THREE.Group();
+  var SKIN='#f2c79c', SHIRT='#d9771f', JEAN='#35597c', SHOE='#f1ebdf', CAP='#b32a1d', HAIR='#4a2f1c';
+  [[-0.085],[0.085]].forEach(function(sx){
+    g.add(part(new THREE.CapsuleGeometry(0.078, 0.24, 4, 10), JEAN, sx[0], 0.31, 0));
+    g.add(part(new THREE.BoxGeometry(0.16, 0.10, 0.26), SHOE, sx[0], 0.05, 0.04, {out:0.04}));
+  });
+  g.add(part(new THREE.CapsuleGeometry(0.145, 0.22, 4, 14), SHIRT, 0, 0.72, 0, {sz:0.90, out:0.035}));
+  g.add(part(new THREE.SphereGeometry(0.105, 12, 10), SHIRT, 0, 0.96, -0.055, {sy:0.70, out:0.03}));
+  [[-1],[1]].forEach(function(sd){
+    var s = sd[0];
+    g.add(part(new THREE.SphereGeometry(0.070, 10, 8), SHIRT, 0.128*s, 0.93, 0, {out:0.04}));
+    g.add(part(new THREE.CapsuleGeometry(0.047, 0.20, 4, 10), SHIRT, 0.175*s, 0.76, 0.01, {rz:-0.07*s, out:0.04}));
+    g.add(part(new THREE.SphereGeometry(0.055, 12, 10), SKIN, 0.190*s, 0.60, 0.02, {out:0.04}));
+  });
+  g.add(part(new THREE.CylinderGeometry(0.045, 0.050, 0.06, 10), SKIN, 0, 0.99, 0, {out:0.02}));
+  g.add(part(new THREE.SphereGeometry(0.148, 20, 18), SKIN, 0, 1.10, 0, {sy:1.03, sz:0.97, out:0.025}));
+  g.add(part(new THREE.SphereGeometry(0.042, 8, 8), SKIN, -0.145, 1.09, 0, {out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.042, 8, 8), SKIN, 0.145, 1.09, 0, {out:0.03}));
+  [[-0.052],[0.052]].forEach(function(sd){
+    var s = sd[0];
+    g.add(part(new THREE.SphereGeometry(0.034, 10, 8), '#fdf6e8', s, 1.130, 0.122, {out:0.02}));
+    g.add(part(new THREE.SphereGeometry(0.018, 8, 8), '#241a12', s, 1.130, 0.150, {out:0.02}));
+  });
+  g.add(part(new THREE.BoxGeometry(0.060, 0.020, 0.028), HAIR, -0.052, 1.178, 0.128, {out:0.02}));
+  g.add(part(new THREE.BoxGeometry(0.060, 0.020, 0.028), HAIR, 0.052, 1.178, 0.128, {out:0.02}));
+  g.add(part(new THREE.SphereGeometry(0.028, 10, 8), '#e0a97c', 0, 1.090, 0.145, {out:0.02}));
+  var smile = new THREE.Mesh(new THREE.TorusGeometry(0.050, 0.012, 6, 12, Math.PI), toon('#7a3324'));
+  smile.position.set(0, 1.045, 0.128);
+  smile.rotation.set(Math.PI, 0, 0);
+  g.add(smile);
+  g.add(part(new THREE.SphereGeometry(0.150, 14, 12), HAIR, 0, 1.120, -0.015, {sy:0.62, out:0.03}));
+  g.add(part(new THREE.SphereGeometry(0.152, 18, 14), CAP, 0, 1.175, -0.004, {sy:0.60, sz:1.02, out:0.03}));
+  g.add(part(new THREE.BoxGeometry(0.215, 0.028, 0.14), CAP, 0, 1.168, 0.142, {rx:-0.16, out:0.04}));
+  g.add(part(new THREE.SphereGeometry(0.020, 8, 8), CAP, 0, 1.238, -0.004, {out:0.02}));
+  g.scale.setScalar(0.95);
+  return g;
+}
+
+var man = makeMan();
+man.position.set(-0.40, 0, 0.80);
+man.rotation.y = 0.16;
+scene.add(man);
+
+var kid = makeKid();
+kid.position.set(0.36, 0, 0.92);
+kid.rotation.y = -0.14;
+scene.add(kid);
+
+// ---------- render ----------
+function onResize(){
+  W = window.innerWidth; H = window.innerHeight;
+  camera.aspect = W/H; camera.updateProjectionMatrix();
+  renderer.setSize(W, H);
+}
+window.addEventListener('resize', onResize);
+
+var frames = 0;
+function loop(){
+  requestAnimationFrame(loop);
+  renderer.render(scene, camera);
+  frames++;
+  if(frames === 3) window.__ready = true;
+}
+loop();
+window.__scene = scene; window.__camera = camera; window.__renderer = renderer;
+}catch(e){ window.__errs.push(String(e && e.stack || e)); }
+</script>
+</body></html>
