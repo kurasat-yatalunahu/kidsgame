@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#e9dcc4">
+<meta name="description" content="لعبة مقالب ثلاثية الأبعاد في أوضة الجار">
+<title>مقلب في أوضة الجيران</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e9dcc4;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+canvas{display:block}
+#log{position:fixed;left:0;top:0;margin:0;font:12px monospace;color:#000;z-index:9;background:#fff8;display:none}
+#hud{position:fixed;inset:0;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+#title{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:14px;left:14px;
+  font-size:15px;font-weight:700;color:#3a2a1e;text-shadow:0 1px 0 rgba(255,255,255,.55)}
+#btn{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);right:14px;pointer-events:auto;
+  border:0;border-radius:999px;padding:12px 20px;font-family:inherit;font-size:15px;font-weight:700;color:#fff;
+  background:#2eb3a6;box-shadow:0 3px 0 #1d7d75}
+#btn:active{transform:translateY(2px);box-shadow:0 1px 0 #1d7d75}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;
+  background:#e9dcc4;color:#6b4a30;font:600 15px system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+  transition:opacity .3s}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body><pre id="log"></pre>
+<div id="load">بنجهّز الأوضة…</div>
+<div id="hud"><div id="title">مقلب في أوضة الجيران</div><button id="btn" type="button"></button></div>
+<script type="module">
+import * as THREE from 'three';
+import { Library, Character } from './character.js';
+
+const errs = [];
+function note(m){ errs.push(String(m)); const el=document.getElementById('log'); if(el) el.textContent = errs.join('\n'); }
+window.addEventListener('error', e => note(e.message));
+window.addEventListener('unhandledrejection', e => note('reject: ' + (e.reason && e.reason.message || e.reason)));
+const qs = new URLSearchParams(location.search);
+if (qs.get('debug')) document.getElementById('log').style.display = 'block';
+const NIGHT = qs.get('time') === 'night';
+
+let W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(NIGHT ? '#20304a' : '#e9dcc4');
+const cam = new THREE.PerspectiveCamera(32, W/H, 0.05, 200);
+
+// ---------- light
+const hemi = new THREE.HemisphereLight(NIGHT ? 0x6f86b8 : 0xfff4e0, NIGHT ? 0x2a2030 : 0x9a7a58, NIGHT ? 0.55 : 1.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(NIGHT ? 0xffd9a8 : 0xfff6e8, NIGHT ? 0.75 : 1.6);
+sun.position.set(3.4, 5.2, 4.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 24;
+sun.shadow.bias = -0.0012;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(NIGHT ? 0x8fa8d8 : 0xcfe0ff, NIGHT ? 0.25 : 0.35);
+fill.position.set(-4, 3, 2); scene.add(fill);
+
+// ---------- helpers
+const mat = (color, flat = true) => new THREE.MeshLambertMaterial({color, flatShading: flat});
+function box(w, h, d, color, x, y, z, ry = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z); m.rotation.y = ry;
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m); return m;
+}
+function cyl(rt, rb, h, color, x, y, z, seg = 16) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color));
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  scene.add(m); return m;
+}
+
+// ---------- room shell
+const RW = 4.9, RD = 4.4, RH = 3.00;   // width (x), depth (z), height
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), mat('#b5793f', false));
+floor.rotation.x = -Math.PI/2; floor.position.set(0, 0, 0); floor.receiveShadow = true; scene.add(floor);
+// plank lines
+for (let i = -4; i <= 4; i++) {
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(RW, 0.035), mat('#8f5a2b', false));
+  p.rotation.x = -Math.PI/2; p.position.set(0, 0.002, i * 0.52); p.receiveShadow = true; scene.add(p);
+}
+// back wall (z = -RD/2) and left wall (x = -RW/2)
+const wallBack = new THREE.Mesh(new THREE.BoxGeometry(RW, RH, 0.16), mat('#f2e2c4', false));
+wallBack.position.set(0, RH/2, -RD/2 - 0.08); wallBack.receiveShadow = true; scene.add(wallBack);
+const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.16, RH, RD), mat('#ead9b8', false));
+wallLeft.position.set(-RW/2 - 0.08, RH/2, 0); wallLeft.receiveShadow = true; scene.add(wallLeft);
+// dado band (teal) on both walls
+const dadoBack = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.95, 0.02), mat('#79b3a6', false));
+dadoBack.position.set(0, 0.475, -RD/2 + 0.005); dadoBack.receiveShadow = true; scene.add(dadoBack);
+const dadoLeft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.95, RD), mat('#79b3a6', false));
+dadoLeft.position.set(-RW/2 + 0.005, 0.475, 0); dadoLeft.receiveShadow = true; scene.add(dadoLeft);
+const railBack = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.06, 0.05), mat('#f6f1e6', false));
+railBack.position.set(0, 0.96, -RD/2 + 0.02); scene.add(railBack);
+const railLeft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, RD), mat('#f6f1e6', false));
+railLeft.position.set(-RW/2 + 0.02, 0.96, 0); scene.add(railLeft);
+
+// right wall (keeps the frame filled on wide screens; no shadow casting so it does not block the sun)
+const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.16, RH, RD), mat('#e7d5b3', false));
+wallRight.position.set(RW/2 + 0.08, RH/2, 0); wallRight.receiveShadow = true; scene.add(wallRight);
+const dadoRight = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.95, RD), mat('#79b3a6', false));
+dadoRight.position.set(RW/2 - 0.005, 0.475, 0); dadoRight.receiveShadow = true; scene.add(dadoRight);
+const railRight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, RD), mat('#f6f1e6', false));
+railRight.position.set(RW/2 - 0.02, 0.96, 0); scene.add(railRight);
+
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), mat('#efe6d2', false));
+ceil.rotation.x = Math.PI/2; ceil.position.set(0, RH, 0); scene.add(ceil);
+
+// ---------- window on back wall
+const wx = -1.35, wy = 1.85, ww = 1.25, wh = 1.10;
+const sky = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({color: NIGHT ? '#16233d' : '#a9dcf0'}));
+sky.position.set(wx, wy, -RD/2 + 0.02); scene.add(sky);
+if (NIGHT) {
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), new THREE.MeshBasicMaterial({color:'#f4efd2'}));
+  moon.position.set(wx + 0.32, wy + 0.28, -RD/2 + 0.03); scene.add(moon);
+} else {
+  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(0.16, 24), new THREE.MeshBasicMaterial({color:'#ffe9a8'}));
+  sunDisc.position.set(wx + 0.34, wy + 0.30, -RD/2 + 0.03); scene.add(sunDisc);
+}
+// frame + bars
+const frameC = '#f6f1e6';
+box(ww + 0.18, 0.09, 0.10, frameC, wx, wy + wh/2 + 0.045, -RD/2 + 0.06);
+box(ww + 0.18, 0.09, 0.10, frameC, wx, wy - wh/2 - 0.045, -RD/2 + 0.06);
+box(0.09, wh + 0.18, 0.10, frameC, wx - ww/2 - 0.045, wy, -RD/2 + 0.06);
+box(0.09, wh + 0.18, 0.10, frameC, wx + ww/2 + 0.045, wy, -RD/2 + 0.06);
+box(0.06, wh, 0.06, frameC, wx, wy, -RD/2 + 0.05);
+box(ww, 0.06, 0.06, frameC, wx, wy, -RD/2 + 0.05);
+// curtains
+box(0.30, wh + 0.55, 0.10, '#c0563f', wx - ww/2 - 0.28, wy, -RD/2 + 0.12);
+box(0.30, wh + 0.55, 0.10, '#c0563f', wx + ww/2 + 0.28, wy, -RD/2 + 0.12);
+
+// ---------- rug
+const rug = new THREE.Mesh(new THREE.CircleGeometry(1.35, 40), mat('#c0563f', false));
+rug.rotation.x = -Math.PI/2; rug.scale.set(0.88, 0.72, 1); rug.position.set(0.05, 0.006, 0.35); rug.receiveShadow = true; scene.add(rug);
+const rugIn = new THREE.Mesh(new THREE.CircleGeometry(1.05, 40), mat('#e0a24a', false));
+rugIn.rotation.x = -Math.PI/2; rugIn.scale.set(0.88, 0.72, 1); rugIn.position.set(0.05, 0.008, 0.35); rugIn.receiveShadow = true; scene.add(rugIn);
+
+// ---------- sofa (against back wall, right)
+const sx = 1.10, sz = -1.45;
+box(1.85, 0.42, 0.78, '#8f4a3c', sx, 0.30, sz);              // seat base
+box(1.85, 0.62, 0.22, '#a85a49', sx, 0.72, sz - 0.30);        // back
+box(0.22, 0.55, 0.80, '#a85a49', sx - 0.94, 0.55, sz);        // arm
+box(0.22, 0.55, 0.80, '#a85a49', sx + 0.94, 0.55, sz);        // arm
+box(0.80, 0.16, 0.62, '#e8d6b4', sx - 0.44, 0.59, sz + 0.02); // cushion
+box(0.80, 0.16, 0.62, '#e8d6b4', sx + 0.44, 0.59, sz + 0.02); // cushion
+for (const dx of [-0.78, 0.78]) for (const dz of [-0.30, 0.30]) cyl(0.05, 0.05, 0.14, '#5c3a22', sx + dx, 0.07, sz + dz, 8);
+
+// ---------- coffee table
+box(1.10, 0.09, 0.68, '#8a5a33', 0.10, 0.44, 0.35);
+for (const dx of [-0.46, 0.46]) for (const dz of [-0.25, 0.25]) cyl(0.045, 0.045, 0.44, '#6d4526', 0.10 + dx, 0.22, 0.35 + dz, 8);
+cyl(0.10, 0.13, 0.20, '#7fb6a6', -0.15, 0.58, 0.30, 14);       // vase
+box(0.34, 0.05, 0.26, '#e8d6b4', 0.32, 0.51, 0.40);            // newspaper
+
+// ---------- side table + old radio (left of sofa)
+box(0.62, 0.08, 0.46, '#8a5a33', -0.70, 0.60, -1.65);
+for (const dx of [-0.24, 0.24]) for (const dz of [-0.16, 0.16]) cyl(0.04, 0.04, 0.60, '#6d4526', -0.70 + dx, 0.30, -1.65 + dz, 8);
+box(0.46, 0.30, 0.26, '#7a4a2c', -0.70, 0.79, -1.65);          // radio body
+box(0.16, 0.14, 0.02, '#e0c98a', -0.77, 0.80, -1.51);          // speaker
+cyl(0.035, 0.035, 0.03, '#3a2a20', -0.62, 0.80, -1.51, 10);
+
+// ---------- floor lamp (right corner)
+cyl(0.16, 0.20, 0.05, '#3a2a20', 1.95, 0.025, -1.95, 14);
+cyl(0.035, 0.035, 1.55, '#4a3428', 1.95, 0.80, -1.95, 10);
+const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.34, 18, 1, true), mat('#f0d9a0', false));
+shade.position.set(1.95, 1.68, -1.95); shade.rotation.x = Math.PI; scene.add(shade);
+const bulb = new THREE.PointLight(NIGHT ? 0xffd79a : 0xffe6bd, NIGHT ? 3.0 : 1.1, 6, 2);
+bulb.position.set(1.95, 1.58, -1.95); scene.add(bulb);
+
+// ---------- plant (left corner)
+cyl(0.22, 0.17, 0.34, '#c0563f', -1.95, 0.17, -1.70, 14);
+for (const [dx, dy, rz] of [[-0.10, 0.62, 0.30], [0.10, 0.66, -0.26], [0.0, 0.74, 0.02]]) {
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.55, 7), mat('#4f8a5a'));
+  leaf.position.set(-1.95 + dx, dy, -1.70); leaf.rotation.z = rz; leaf.castShadow = true; scene.add(leaf);
+}
+
+// ---------- picture frame + shelf on the left wall
+const pic = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.86), mat('#f6f1e6', false));
+pic.position.set(-RW/2 + 0.10, 1.72, 0.15); scene.add(pic);
+const picIn = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.72), mat('#8fc0d8', false));
+picIn.position.set(-RW/2 + 0.14, 1.72, 0.15); scene.add(picIn);
+box(0.34, 0.06, 1.10, '#8a5a33', -RW/2 + 0.28, 1.28, -0.95);
+for (let i = 0; i < 4; i++) box(0.22, 0.26, 0.07, ['#c0563f','#4f8a5a','#e0a24a','#6a7fbf'][i], -RW/2 + 0.28, 1.44, -1.32 + i * 0.11);
+
+// ---------- door on the left wall (the neighbour's way in)
+const door = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.95, 0.92), mat('#7a4a2c', false));
+door.position.set(-RW/2 + 0.06, 0.975, 1.35); scene.add(door);
+const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), mat('#e0c98a', false));
+knob.position.set(-RW/2 + 0.13, 1.02, 1.68); scene.add(knob);
+
+// ---------- wall clock
+const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 24), mat('#f6f1e6', false));
+clockRim.rotation.x = Math.PI/2; clockRim.position.set(1.10, 2.02, -RD/2 + 0.04); scene.add(clockRim);
+const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.07, 24), mat('#fffdf6', false));
+clockFace.rotation.x = Math.PI/2; clockFace.position.set(1.10, 2.02, -RD/2 + 0.06); scene.add(clockFace);
+box(0.02, 0.13, 0.02, '#3a2a20', 1.10, 2.07, -RD/2 + 0.09);
+box(0.09, 0.02, 0.02, '#3a2a20', 1.05, 2.02, -RD/2 + 0.09);
+
+// ---------- prank prop: the bucket
+cyl(0.17, 0.13, 0.30, '#8fa8b8', 1.30, 0.15, 0.42, 16);
+const handle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, 8, 20, Math.PI), mat('#cfd8dd', false));
+handle.position.set(1.30, 0.30, 0.42); handle.rotation.y = Math.PI/2; scene.add(handle);
+
+// ---------- characters
+const manifest = await (await fetch('manifest.json')).json();
+const roles = await (await fetch('roles.json')).json();
+const catalog = {baseUrl:'', base:{url:'models/kk/Body.glb'},
+  parts: manifest.parts.map(p => ({...p, url:'models/kk/' + p.id + '.glb'})),
+  tools: [], animations: [{group:'General', url:'anim/Rig_Medium_General.glb'}], roles: roles.roles, presets: []};
+const lib = new Library(catalog);
+const WHITE = '#ece7de';
+
+function findMesh(root, name){ let hit=null; root.traverse(o=>{ if(!hit && o.isMesh && o.name===name) hit=o; }); return hit; }
+
+// black outer line: a slightly bigger back-face copy of every mesh, scaled about the body's mid height
+function outline(root, k = 1.03, cy = 1.16) {
+  const added = [];
+  root.traverse(o => {
+    if (!o.isSkinnedMesh && !o.isMesh) return;
+    const m = o.isSkinnedMesh
+      ? new THREE.SkinnedMesh(o.geometry, new THREE.MeshBasicMaterial({color:0x1a1210, side: THREE.BackSide}))
+      : new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({color:0x1a1210, side: THREE.BackSide}));
+    if (o.isSkinnedMesh) { m.bind(o.skeleton, o.bindMatrix); m.bindMode = o.bindMode; }
+    m.scale.copy(o.scale).multiplyScalar(k);
+    if (o.isSkinnedMesh) m.position.set(o.position.x, o.position.y + cy * (1 - k), o.position.z);
+    else { m.position.copy(o.position); m.quaternion.copy(o.quaternion); }
+    m.frustumCulled = false;
+    o.parent.add(m);
+    added.push(m);
+  });
+  return added;
+}
+
+const MOUSTACHE = {halfW:0.165, halfH:0.055, halfD:0.042, gap:0.125, tilt:0.26, up:0.325, back:0.15};
+function addCap(c, color) {
+  scene.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(findMesh(c.root, 'skin_head'));
+  const hW = bb.max.x - bb.min.x, hH = bb.max.y - bb.min.y, hD = bb.max.z - bb.min.z;
+  const cx = bb.getCenter(new THREE.Vector3()).x, cz = bb.getCenter(new THREE.Vector3()).z;
+  const m = new THREE.MeshLambertMaterial({color});
+  const g = new THREE.Group();
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI*2, 0, Math.PI/2), m);
+  crown.scale.set(hW*0.56, hH*0.46, hD*0.56);
+  crown.castShadow = true;
+  g.add(crown);
+  const brim = new THREE.Mesh(new THREE.CircleGeometry(hW*0.52, 22, -Math.PI/2, Math.PI), m);
+  brim.rotation.x = -Math.PI/2;
+  brim.position.set(0, -hH*0.02, hD*0.30);
+  brim.castShadow = true;
+  g.add(brim);
+  const button = new THREE.Mesh(new THREE.SphereGeometry(hW*0.05, 10, 8), m);
+  button.position.set(0, hH*0.46, 0);
+  g.add(button);
+  g.position.set(cx, bb.max.y - hH*0.30, cz);
+  scene.add(g); scene.updateMatrixWorld(true);
+  c.bones.get('head').attach(g);
+}
+
+function addMoustache(c, o) {
+  const root = c.root;
+  scene.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(findMesh(root, 'skin_head'));
+  const hW = bb.max.x - bb.min.x, hH = bb.max.y - bb.min.y, hD = bb.max.z - bb.min.z;
+  const g = new THREE.Group();
+  const m2 = new THREE.MeshLambertMaterial({color: WHITE});
+  for (const sgn of [-1, 1]) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), m2);
+    m.scale.set(hW * o.halfW, hW * o.halfH, hW * o.halfD);
+    m.position.set(sgn * hW * o.gap, 0, 0);
+    m.rotation.z = -sgn * o.tilt;
+    m.castShadow = true;
+    g.add(m);
+  }
+  g.position.set(bb.getCenter(new THREE.Vector3()).x, bb.min.y + hH * o.up, bb.max.z - hD * o.back);
+  scene.add(g); scene.updateMatrixWorld(true);
+  c.bones.get('head').attach(g);
+}
+
+function shrinkPart(c, slot, k) {
+  const list = c._slotMeshes[slot] || [];
+  if (!list.length) return;
+  scene.updateMatrixWorld(true);
+  const hp = new THREE.Vector3();
+  c.bones.get('head').getWorldPosition(hp);
+  const g = new THREE.Group();
+  c.root.add(g);
+  c.root.updateMatrixWorld(true);
+  g.position.copy(c.root.worldToLocal(hp.clone()));
+  g.updateMatrixWorld(true);
+  for (const m of list) g.attach(m);
+  g.scale.setScalar(k);
+}
+
+const HAIR = qs.get('hair') || 'short-small';
+const OLD = {parts:{hair: HAIR === 'bald' ? null : (HAIR === 'balding' ? 'hair_balding' : 'hair_short'), top:'top_tee', bottom:'bottom_trousers', boots:'boots_low'},
+             colors:{skin:'#dfa172', hair:WHITE, shirt:'#2eb3a6', trousers:'#6b4a30', boots:'#4a3428'}};
+const KID = {parts:{hair:'hair_short', hat:'hat_cap', top:'top_long', bottom:'bottom_shorts', boots:'boots_low'},
+             colors:{skin:'#e6b085', hair:'#4a2f1c', shirt:'#d8352f', hat:'#d8352f', trousers:'#33507f', boots:'#3a2a20'}};
+
+const oldMan = await Character.create(lib, OLD);
+oldMan.setHeight(1.72);
+oldMan.holder.position.set(0.30, 0, -0.35);
+oldMan.holder.rotation.y = -0.45;
+scene.add(oldMan.holder);
+const ohb = oldMan.bones.get('head'); if (ohb) ohb.scale.multiplyScalar(0.93);
+oldMan.root.updateMatrixWorld(true);
+if (HAIR === 'short-small') shrinkPart(oldMan, 'hair', 0.90);
+addMoustache(oldMan, MOUSTACHE);
+
+const kid = await Character.create(lib, KID);
+kid.setHeight(1.16);
+kid.holder.position.set(-0.78, 0, 0.50);
+kid.holder.rotation.y = 0.62;
+scene.add(kid.holder);
+kid.root.updateMatrixWorld(true);
+
+scene.updateMatrixWorld(true);
+outline(oldMan.root, 1.028);
+outline(kid.root, 1.034);
+
+await oldMan.playRole('idle');
+await kid.playRole('idle');
+for (let i = 0; i < 24; i++) { oldMan.update(1/30); kid.update(1/30); }
+
+// ---------- camera: fixed 3/4, framed for the screen it is on
+function frameCamera() {
+const shot = qs.get('shot');
+const aspect = W / H;
+const target = new THREE.Vector3(0.05, 1.00, -0.30);
+const dir = new THREE.Vector3(0.40, 0.34, 0.85).normalize();
+if (shot === 'oldman') {
+  const hb = new THREE.Box3().setFromObject(findMesh(oldMan.root, 'skin_head'));
+  const hp = hb.getCenter(new THREE.Vector3());
+  cam.fov = 30;
+  cam.position.set(hp.x + 0.95, hp.y + 0.30, hp.z + 2.25);
+  cam.lookAt(hp.x, hp.y - 0.02, hp.z);
+} else if (shot === 'kid') {
+  const hb = new THREE.Box3().setFromObject(findMesh(kid.root, 'skin_head'));
+  const hp = hb.getCenter(new THREE.Vector3());
+  cam.fov = 30;
+  cam.position.set(hp.x + 0.62, hp.y + 0.22, hp.z + 1.55);
+  cam.lookAt(hp.x, hp.y - 0.02, hp.z);
+} else if (shot === 'pair') {
+  cam.fov = 34;
+  cam.position.set(1.75, 1.85, 3.30);
+  cam.lookAt(-0.05, 0.95, -0.25);
+} else {
+  const portrait = aspect < 0.95;
+  if (portrait) {
+    cam.fov = 56;
+    cam.position.set(-2.05, 2.10, 2.10);
+    cam.lookAt(0.10, 0.86, -0.10);
+    } else {
+    cam.fov = 32;
+    const tanV = Math.tan(cam.fov * Math.PI / 360);
+    const dist = Math.max(1.52 / tanV, 2.60 / (tanV * aspect));
+    cam.position.copy(target).addScaledVector(dir, dist);
+    cam.lookAt(target);
+  }
+}
+cam.updateProjectionMatrix();
+}
+frameCamera();
+renderer.render(scene, cam);
+note('ok night=' + NIGHT + ' tris=' + renderer.info.render.triangles + ' calls=' + renderer.info.render.calls);
+
+// ---------- interface
+const btn = document.getElementById('btn');
+btn.textContent = NIGHT ? 'خليه نهار' : 'خليه ليل';
+btn.addEventListener('click', () => { location.search = NIGHT ? '?time=day' : '?time=night'; });
+const ld = document.getElementById('load');
+requestAnimationFrame(() => { ld.style.opacity = 0; setTimeout(() => ld.remove(), 350); });
+
+// keep the canvas filling the screen (phones report the viewport late) and run the idle animation
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (innerWidth !== W || innerHeight !== H) {
+    W = innerWidth; H = innerHeight;
+    renderer.setSize(W, H);
+    cam.aspect = W / H;
+    frameCamera();
+    cam.updateProjectionMatrix();
+  }
+  oldMan.update(dt);
+  kid.update(dt);
+  renderer.render(scene, cam);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body></html>
